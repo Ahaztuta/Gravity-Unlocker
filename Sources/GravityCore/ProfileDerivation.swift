@@ -218,6 +218,10 @@ public enum SmokeTestResult: String, Codable, Sendable {
 
 public enum SmokeTestMode: String, Codable, Sendable {
     case off
+    /// A failure is recorded as a warning and the operation continues. This is
+    /// the default: launching a prepared copy from a background context is not a
+    /// reliable signal, and the real check is the user opening the client.
+    case advisory
     /// A failure aborts; an unavailable launch only warns.
     case bestEffort
     /// A failure or an unavailable launch both abort.

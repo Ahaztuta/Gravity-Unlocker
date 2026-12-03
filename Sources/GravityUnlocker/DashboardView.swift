@@ -5,17 +5,19 @@ struct DashboardView: View {
     @Bindable var coordinator: AppCoordinator
     @State private var confirmRestart = false
     @State private var confirmRestore = false
+    @State private var showDetails = false
+    @State private var showAdvanced = false
 
     var body: some View {
         TabView {
-            overview.tabItem { Label(t("Overview", "Обзор"), systemImage: "gauge.with.dots.needle.50percent") }
+            main.tabItem { Label(t("Main", "Главное"), systemImage: "house") }
             DiagnosticsView(coordinator: coordinator)
                 .tabItem { Label(t("Diagnostics", "Диагностика"), systemImage: "waveform.path.ecg") }
             BackupView(coordinator: coordinator)
-                .tabItem { Label(t("Backups", "Резервные копии"), systemImage: "archivebox") }
+                .tabItem { Label(t("Backups", "Копии"), systemImage: "archivebox") }
         }
-        .padding(14)
-        .confirmationDialog(t("Apply the compatible profile?", "Применить совместимый профиль?"),
+        .padding(16)
+        .confirmationDialog(t("Apply the patch?", "Применить патч?"),
                             isPresented: Binding(get: { coordinator.pendingPlan != nil },
                                                  set: { if !$0 { coordinator.pendingPlan = nil } }),
                             titleVisibility: .visible, presenting: coordinator.pendingPlan) { plan in
@@ -30,19 +32,16 @@ struct DashboardView: View {
             Button(t("Restart", "Перезапустить")) { Task { await coordinator.restart() } }
             Button(t("Cancel", "Отмена"), role: .cancel) {}
         } message: {
-            Text(t("Save your work. Restarting may close unsaved documents.",
-                   "Сохраните работу. При перезапуске несохранённые документы могут закрыться."))
+            Text(t("Save your work first.", "Сначала сохраните работу."))
         }
         .alert(t("Restore the original client?", "Восстановить оригинальный клиент?"), isPresented: $confirmRestore) {
             Button(t("Restore", "Восстановить"), role: .destructive) {
-                if let id = coordinator.backups.first?.id {
-                    Task { await coordinator.restore(id) }
-                }
+                if let id = coordinator.backups.first?.id { Task { await coordinator.restore(id) } }
             }
             Button(t("Cancel", "Отмена"), role: .cancel) {}
         } message: {
-            Text(t("The most recent verified backup will replace the installed bundle after Antigravity quits.",
-                   "Последняя проверенная копия заменит установленный пакет после завершения Antigravity."))
+            Text(t("The verified original will replace the patched bundle.",
+                   "Проверенный оригинал заменит пропатченный пакет."))
         }
         .alert("Gravity Unlocker", isPresented: Binding(get: { coordinator.notice != nil },
                                                         set: { if !$0 { coordinator.notice = nil } })) {
@@ -52,152 +51,153 @@ struct DashboardView: View {
         }
     }
 
-    private func planSummary(_ plan: ApplyPlan) -> String {
-        let files = plan.targets.map { "• " + $0.path }.joined(separator: "\n")
-        var text = t("Profile:", "Профиль:") + " \(plan.profileID)\n" +
-            t("Files to change:", "Файлов к изменению:") + " \(plan.targets.count)\n\(files)\n" +
-            t("Backup is created first and verified.", "Сначала создаётся и проверяется резервная копия.") + "\n" +
-            t("Antigravity will be asked to quit, then restarted.", "Antigravity будет закрыт, затем перезапущен.")
-        if plan.willReSign {
-            text += "\n" + t("Modified binaries will be signed locally; they will not carry Google's signature.",
-                             "Изменённые бинарники будут подписаны локально и не будут нести подпись Google.")
+    // MARK: - Main screen
+
+    private var main: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                hero
+                serviceRow
+                details
+            }
+            .padding(.bottom, 8)
         }
-        if !plan.warnings.isEmpty { text += "\n" + plan.warnings.joined(separator: "\n") }
+    }
+
+    private var hero: some View {
+        HStack(alignment: .top, spacing: 18) {
+            Image(systemName: heroIcon)
+                .font(.system(size: 46))
+                .foregroundStyle(heroColor)
+                .frame(width: 56)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(heroTitle).font(.title2.weight(.semibold))
+                Text(heroSubtitle).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    primaryButton
+                    if coordinator.patchStatus == .applied {
+                        Button(t("Restore original", "Вернуть оригинал")) { confirmRestore = true }
+                            .disabled(coordinator.backups.isEmpty || coordinator.busy)
+                    }
+                }
+                .padding(.top, 4)
+            }
+            Spacer()
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).fill(heroColor.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(heroColor.opacity(0.35), lineWidth: 1))
+    }
+
+    @ViewBuilder private var primaryButton: some View {
+        if coordinator.busy {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(t("Working…", "Выполняется…"))
+            }
+            .padding(.vertical, 6)
+        } else if coordinator.selected == nil {
+            Button(t("Choose Antigravity…", "Выбрать Antigravity…")) { Task { await coordinator.chooseApp() } }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+        } else if coordinator.patchStatus == .applied {
+            Button(t("Check again", "Проверить снова")) { Task { await coordinator.refresh() } }
+                .buttonStyle(.bordered).controlSize(.large)
+        } else if coordinator.profile.state == .available {
+            Button(t("Apply patch", "Пропатчить")) { Task { await coordinator.prepareApply() } }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+        } else if canDerive {
+            Button(t("Prepare patch for this version", "Подготовить патч для этой версии")) {
+                Task { await coordinator.deriveProfile() }
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large)
+        } else {
+            Button(t("Check again", "Проверить снова")) { Task { await coordinator.refresh() } }
+                .buttonStyle(.bordered).controlSize(.large)
+        }
+    }
+
+    private var serviceRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: serviceIcon).foregroundStyle(serviceColor).font(.title3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(serviceTitle).font(.callout.weight(.medium))
+                Text(serviceText).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(t("Check", "Проверить")) {
+                Task { await coordinator.refreshRegional() }
+            }
+            .buttonStyle(.bordered)
+            .disabled(coordinator.busy)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.25)))
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            DisclosureGroup(isExpanded: $showDetails) {
+                VStack(alignment: .leading, spacing: 8) {
+                    LabeledContent(t("Antigravity", "Antigravity"),
+                                   value: coordinator.selected.map { "\($0.name) \($0.version)" } ?? "—")
+                    LabeledContent(t("Files", "Файлы"), value: filesSummary)
+                    LabeledContent(t("Signature", "Подпись"), value: signature)
+                    LabeledContent(t("Gatekeeper", "Gatekeeper"), value: gatekeeper)
+                    LabeledContent(t("Last change", "Последнее изменение"),
+                                   value: coordinator.status?.lastModified.map {
+                                       $0.formatted(date: .abbreviated, time: .shortened)
+                                   } ?? "—")
+                    LabeledContent(t("Last action", "Последнее действие"),
+                                   value: coordinator.lastOperation.map {
+                                       "\(operationName($0.operation)) · \($0.succeeded ? t("done", "готово") : t("failed", "ошибка"))"
+                                   } ?? "—")
+                    if let message = coordinator.lastOperation?.message {
+                        Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    if let profile = coordinator.profile.profile {
+                        LabeledContent(t("Patch", "Патч"), value: "\(profile.id) · \(profile.testStatus.state)")
+                    }
+                    HStack(spacing: 10) {
+                        Button(t("Restart Antigravity", "Перезапустить Antigravity")) { confirmRestart = true }
+                            .disabled(coordinator.selected == nil || coordinator.busy)
+                        Button(t("Re-check status", "Проверить состояние")) { Task { await coordinator.refresh() } }
+                            .disabled(coordinator.busy)
+                    }
+                    .padding(.top, 4)
+                }
+                .padding(.top, 8)
+            } label: {
+                Text(t("Details", "Подробности")).font(.callout.weight(.medium))
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.18)))
+        }
+    }
+
+    private func planSummary(_ plan: ApplyPlan) -> String {
+        var text = t("Patch:", "Патч:") + " \(plan.profileID)\n" +
+            t("Antigravity will close, the patch will be applied and the client will restart.",
+              "Antigravity закроется, патч применится, клиент запустится снова.") + "\n" +
+            t("A verified copy of the original is created first.",
+              "Сначала создаётся и проверяется копия оригинала.")
+        if !plan.warnings.isEmpty {
+            text += "\n\n" + t("Note:", "Примечание:") + " " + plan.warnings.joined(separator: " ")
+        }
         return text
     }
 
-    private var overview: some View {
-        Form {
-            Section {
-                HStack(spacing: 12) {
-                    Image(systemName: patchIcon)
-                        .font(.title2)
-                        .foregroundStyle(patchColor)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(coordinator.patchSummary).font(.headline)
-                        Text(coordinator.patchDetail).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if coordinator.profile.state == .available {
-                        Button(t("Apply patch", "Применить патч")) { Task { await coordinator.prepareApply() } }
-                            .disabled(coordinator.busy)
-                    }
-                }
-            }
-            Section(t("Installation", "Установка")) {
-                if !coordinator.apps.isEmpty {
-                    Picker(t("Antigravity", "Antigravity"), selection: Binding(
-                        get: { coordinator.selection }, set: { selected in Task { await coordinator.select(selected) } }
-                    )) {
-                        ForEach(coordinator.apps) { app in
-                            Text("\(app.name) \(app.version) · \(app.url.deletingLastPathComponent().path)").tag(Optional(app.url))
-                        }
-                    }
-                    .disabled(coordinator.busy)
-                }
-                Button(t("Choose application…", "Выбрать приложение…")) { Task { await coordinator.chooseApp() } }
-                    .disabled(coordinator.busy)
-                LabeledContent(t("Version", "Версия"),
-                               value: coordinator.selected.map { "\($0.version) (\($0.build))" } ?? "—")
-                LabeledContent(t("Architecture", "Архитектура"),
-                               value: coordinator.selected?.architectures.joined(separator: ", ") ?? "—")
-                LabeledContent(t("Last updated", "Последнее обновление Antigravity"),
-                               value: coordinator.status?.lastModified.map {
-                                   $0.formatted(date: .abbreviated, time: .shortened)
-                               } ?? "—")
-            }
-            Section(t("Local components", "Локальные компоненты")) {
-                LabeledContent(t("Patch", "Патч"), value: coordinator.patchSummary)
-                LabeledContent(t("State", "Состояние"), value: coordinator.label(coordinator.state))
-                LabeledContent(t("Compatibility profile", "Профиль совместимости"), value: profileSummary)
-                LabeledContent(t("Profile state", "Состояние профиля"), value: profileStateLabel)
-                LabeledContent(t("Signature", "Подпись"), value: signature)
-                LabeledContent(t("Gatekeeper", "Gatekeeper"), value: gatekeeper)
-                if let targets = coordinator.status?.profile.targets, !targets.isEmpty {
-                    ForEach(targets) { target in
-                        HStack {
-                            Image(systemName: target.matchesExpected ? "checkmark.circle.fill"
-                                  : (target.matchesOriginal ? "circle" : "exclamationmark.triangle.fill"))
-                                .foregroundStyle(target.matchesExpected ? Color.green
-                                                 : (target.matchesOriginal ? Color.secondary : Color.orange))
-                            Text(target.path).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                        }
-                    }
-                } else {
-                    Text(t("No target files are declared for this installation.",
-                           "Для этой установки не объявлено целевых файлов."))
-                        .foregroundStyle(.secondary)
-                }
-                if let reasons = coordinator.status?.profile.reasons, !reasons.isEmpty {
-                    ForEach(reasons, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
-                }
-            }
-            Section(t("Service availability", "Доступность сервиса")) {
-                LabeledContent(t("Service", "Сервис"),
-                               value: coordinator.serviceLabel(coordinator.serviceState))
-                LabeledContent(t("Confirmed by the client", "Подтверждено клиентом"),
-                               value: coordinator.serviceConfirmed ? t("Yes", "Да") : t("No", "Нет"))
-                LabeledContent(t("Connection", "Подключение"), value: connectionSummary)
-                LabeledContent(t("Last regional error", "Последняя региональная ошибка"), value: lastRegionalError)
-                if coordinator.connectionNeedsAttention {
-                    Text(t("The service state and the local file state are independent: a successful local operation does not mean the API accepts this account.",
-                           "Состояние сервиса и состояние локальных файлов независимы: успешная локальная операция не означает, что API принимает этот аккаунт."))
-                        .font(.footnote).foregroundStyle(.orange)
-                }
-            }
-            Section(t("Last operation", "Последняя операция")) {
-                LabeledContent(t("Operation", "Операция"),
-                               value: coordinator.lastOperation.map {
-                                   "\($0.operation) · \($0.succeeded ? t("completed", "выполнено") : t("failed", "ошибка"))"
-                               } ?? "—")
-                if let message = coordinator.lastOperation?.message {
-                    Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-                if coordinator.busy, let last = coordinator.applySteps.last {
-                    Text("\(last.step.rawValue) · \(last.detail)").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Section {
-                HStack {
-                    Button(t("Check status", "Проверить состояние")) { Task { await coordinator.refresh() } }
-                    Button(t("Apply compatible profile", "Применить совместимый профиль")) {
-                        Task { await coordinator.prepareApply() }
-                    }
-                    .disabled(!canApply)
-                    if canDerive {
-                        Button(t("Prepare profile for this build", "Подготовить профиль для этой сборки")) {
-                            Task { await coordinator.deriveProfile() }
-                        }
-                    }
-                }
-                HStack {
-                    Button(t("Restart Antigravity…", "Перезапустить Antigravity…")) { confirmRestart = true }
-                        .disabled(coordinator.selected == nil || coordinator.busy)
-                    Button(t("Restore original", "Восстановить оригинал")) { confirmRestore = true }
-                        .disabled(coordinator.backups.isEmpty || coordinator.busy)
-                    Button(t("Re-run diagnostics", "Повторить диагностику")) {
-                        Task {
-                            await coordinator.diagnose()
-                            await coordinator.refreshRegional()
-                        }
-                    }
-                    if coordinator.busy { ProgressView().controlSize(.small) }
-                }
-                .disabled(coordinator.busy)
-            }
-        }
-        .formStyle(.grouped)
-    }
+    // MARK: - Derived labels
 
-    private var patchIcon: String {
+    private var heroIcon: String {
         switch coordinator.patchStatus {
         case .applied: "checkmark.seal.fill"
         case .partiallyApplied, .foreignModification: "exclamationmark.triangle.fill"
-        case .notApplied, .unavailable: "circle.dashed"
+        case .notApplied, .unavailable: "shield.lefthalf.filled"
         }
     }
 
-    private var patchColor: Color {
+    private var heroColor: Color {
         switch coordinator.patchStatus {
         case .applied: .green
         case .partiallyApplied, .foreignModification: .orange
@@ -205,72 +205,131 @@ struct DashboardView: View {
         }
     }
 
-    private var canDerive: Bool {
-        !coordinator.busy && coordinator.selected != nil &&
-            coordinator.profile.state == .noProfile &&
-            coordinator.status?.signature.state == .originalGoogle
-    }
-
-    private var canApply: Bool {
-        guard !coordinator.busy, coordinator.selected != nil else { return false }
-        guard coordinator.profile.state == .available || coordinator.profile.state == .partial else { return false }
-        return true
-    }
-
-    private var profileSummary: String {
-        guard let profile = coordinator.profile.profile else {
-            return t("No approved profile", "Нет утверждённого профиля")
-        }
-        return "\(profile.id) · \(profile.clientVersion) (\(profile.clientBuild)) · v\(profile.schemaVersion) · \(profile.testStatus.state)"
-    }
-
-    private var profileStateLabel: String {
-        switch coordinator.profile.state {
-        case .noProfile: t("No profile for this build", "Нет профиля для этой сборки")
-        case .available: t("Available", "Доступен")
-        case .applied: t("Applied", "Применён")
-        case .partial: t("Partially applied", "Применён частично")
-        case .integrityMismatch: t("Checksums do not match", "Контрольные суммы не совпадают")
+    private var heroTitle: String {
+        switch coordinator.patchStatus {
+        case .applied:
+            return t("Patched", "Пропатчено")
+        case .notApplied:
+            return coordinator.profile.state == .available
+                ? t("Patch available", "Патч доступен")
+                : t("Not patched", "Патч не применён")
+        case .partiallyApplied:
+            return t("Partially patched", "Патч применён частично")
+        case .foreignModification:
+            return t("Client was modified", "Клиент изменён")
+        case .unavailable:
+            return t("Antigravity not found", "Antigravity не найден")
         }
     }
 
-    private var connectionSummary: String {
-        guard let connection = coordinator.regional?.connection else { return "—" }
-        var parts: [String] = []
-        parts.append(connection.internetPath ? t("path up", "маршрут доступен") : t("path down", "маршрут недоступен"))
-        parts.append(connection.vpnInterfaces.isEmpty
-                     ? t("no VPN interface", "нет интерфейса VPN")
-                     : t("VPN", "VPN") + ": " + connection.vpnInterfaces.joined(separator: ", "))
-        if connection.systemProxyConfigured {
-            parts.append(t("system proxy", "системный прокси") + ": " + (connection.systemProxyHost ?? "—"))
+    private var heroSubtitle: String {
+        switch coordinator.patchStatus {
+        case .applied:
+            return t("The patch is active. Just open Antigravity.",
+                     "Патч активен. Просто откройте Antigravity.")
+        case .notApplied:
+            if let profile = coordinator.profile.profile, coordinator.profile.state == .available {
+                return t("Antigravity \(coordinator.selected?.version ?? "") is original and a matching patch is ready.",
+                         "Antigravity \(coordinator.selected?.version ?? "") оригинальный, и подходящий патч готов.")
+            }
+            return t("The client is original. No patch is available for this version yet.",
+                     "Клиент оригинальный. Для этой версии патча пока нет.")
+        case .partiallyApplied:
+            return t("Some files are patched and some are not. Restore the original first.",
+                     "Часть файлов пропатчена, часть нет. Сначала верните оригинал.")
+        case .foreignModification:
+            return t("The client differs from the original. Restore it before patching.",
+                     "Клиент отличается от оригинала. Верните оригинал перед патчем.")
+        case .unavailable:
+            return t("Install Antigravity or point to its application bundle.",
+                     "Установите Antigravity или укажите путь к приложению.")
         }
-        if connection.changedSinceLastCheck { parts.append(t("changed just now", "изменилось только что")) }
-        return parts.joined(separator: " · ")
     }
 
-    private var lastRegionalError: String {
-        guard let latest = coordinator.regional?.latest, latest.availability != .confirmedAvailable else {
-            return coordinator.regional == nil ? "—" : t("None in the recent log window", "В последних журналах нет")
+    private var filesSummary: String {
+        guard let targets = coordinator.status?.profile.targets, !targets.isEmpty else {
+            return t("—", "—")
         }
-        return "\(coordinator.serviceLabel(latest.availability)) · \(latest.observedAt.formatted(date: .abbreviated, time: .shortened))"
+        let patched = targets.filter(\.matchesExpected).count
+        return "\(patched) / \(targets.count) " + t("patched", "пропатчено")
     }
 
     private var signature: String {
         guard let status = coordinator.status?.signature else { return "—" }
         switch status.state {
-        case .originalGoogle: return t("Valid Google signature", "Действительная подпись Google")
-        case .localAdHoc: return t("Locally signed (modified)", "Подписан локально (изменён)")
-        case .invalid: return t("Invalid signature", "Недействительная подпись")
+        case .originalGoogle: return t("Google", "Google")
+        case .localAdHoc: return t("Local (patched)", "Локальная (патч)")
+        case .invalid: return t("Invalid", "Недействительна")
         case .unsigned: return t("Unsigned", "Без подписи")
-        case .damagedBundle: return t("Damaged bundle", "Повреждённый пакет")
-        case .rejectedByGatekeeper: return t("Rejected by Gatekeeper", "Отклонён Gatekeeper")
-        case .unknown: return t("Unknown", "Неизвестно")
+        case .damagedBundle: return t("Damaged", "Повреждена")
+        case .rejectedByGatekeeper: return t("Rejected", "Отклонена")
+        case .unknown: return t("Unknown", "Неизвестна")
         }
     }
 
     private var gatekeeper: String {
         guard let accepted = coordinator.status?.gatekeeperAccepted else { return "—" }
-        return accepted ? t("Accepted", "Одобрено") : t("Rejected", "Отклонено")
+        return accepted ? t("Accepted", "Принимает") : t("Rejects", "Не принимает")
+    }
+
+    private var serviceIcon: String {
+        switch coordinator.serviceState {
+        case .confirmedAvailable: "checkmark.circle.fill"
+        case .regionBlocked, .accountRestricted, .organizationRestricted: "exclamationmark.circle.fill"
+        case .unknown: "questionmark.circle"
+        default: "wifi.exclamationmark"
+        }
+    }
+
+    private var serviceColor: Color {
+        switch coordinator.serviceState {
+        case .confirmedAvailable: .green
+        case .regionBlocked, .accountRestricted, .organizationRestricted: .orange
+        default: .secondary
+        }
+    }
+
+    private var serviceTitle: String {
+        switch coordinator.serviceState {
+        case .confirmedAvailable:
+            return t("Service responds", "Сервис отвечает")
+        case .regionBlocked:
+            return t("Region is restricted", "Регион ограничен")
+        case .unknown:
+            return t("Service not checked", "Сервис не проверен")
+        default:
+            return t("Service: \(coordinator.serviceLabel(coordinator.serviceState))",
+                     "Сервис: \(coordinator.serviceLabel(coordinator.serviceState))")
+        }
+    }
+
+    private var serviceText: String {
+        if coordinator.serviceConfirmed {
+            return t("Confirmed by a successful request from Antigravity.",
+                     "Подтверждено успешным запросом из Antigravity.")
+        }
+        return t("This is separate from the patch state.",
+                 "Это отдельно от состояния патча.")
+    }
+
+    private func operationName(_ name: String) -> String {
+        switch name {
+        case "apply": t("patch", "патч")
+        case "apply-plan": t("plan", "план")
+        case "restore": t("restore", "восстановление")
+        case "backup": t("backup", "копия")
+        case "status": t("check", "проверка")
+        case "diagnose": t("diagnostics", "диагностика")
+        case "restart": t("restart", "перезапуск")
+        case "derive-profile": t("prepare patch", "подготовка патча")
+        default: name
+        }
+    }
+
+    private var canDerive: Bool {
+        !coordinator.busy && coordinator.selected != nil &&
+            coordinator.profile.state == .noProfile &&
+            coordinator.status?.signature.state == .originalGoogle
     }
 
     private func t(_ en: String, _ ru: String) -> String { coordinator.t(en, ru) }

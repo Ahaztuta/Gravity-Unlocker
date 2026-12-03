@@ -2,49 +2,74 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var coordinator: AppCoordinator
+    @State private var showAdvanced = false
 
     var body: some View {
         Form {
-            Section(t("Background", "Фоновый режим")) {
-                Toggle(t("Launch at login", "Запускать при входе"), isOn: Binding(
-                    get: { coordinator.loginStatus == .enabled || coordinator.loginStatus == .requiresApproval },
-                    set: { coordinator.setLogin($0) }
-                ))
-                if coordinator.loginStatus == .requiresApproval {
-                    Text(t("Approve the login item in System Settings.", "Разрешите запуск при входе в Системных настройках."))
-                        .foregroundStyle(.secondary)
-                }
-                Toggle(t("Menu bar and background monitoring", "Строка меню и фоновое наблюдение"), isOn: $coordinator.background)
-                Toggle(t("Automatically check for changes to Antigravity", "Автоматически проверять обновления Antigravity"), isOn: $coordinator.checkUpdates)
-                    .disabled(!coordinator.background)
-                Toggle(t("Prepare a profile automatically for a new build",
-                         "Автоматически готовить профиль для новой сборки"), isOn: $coordinator.autoDerive)
-                    .disabled(!coordinator.background || !coordinator.checkUpdates)
-                Toggle(t("Automatically apply a confirmed compatible update",
-                         "Автоматически применять подтверждённое совместимое обновление"), isOn: $coordinator.autoApply)
-                    .disabled(!coordinator.background || !coordinator.checkUpdates)
-                Text(t("Only an update for which a verified profile and a fresh backup exist is applied automatically. Unknown versions are never changed.",
-                       "Автоматически применяется только обновление, для которого есть проверенный профиль и свежая резервная копия. Неизвестные версии не изменяются."))
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle(t("System notifications", "Системные уведомления"), isOn: Binding(
-                    get: { coordinator.notifications }, set: { value in Task { await coordinator.setNotifications(value) } }
-                ))
-                .disabled(!coordinator.background)
-            }
-            Section(t("Interface", "Интерфейс")) {
+            Section(t("General", "Общие")) {
                 Picker(t("Language", "Язык"), selection: $coordinator.language) {
                     Text(t("System", "Системный")).tag("system")
                     Text("English").tag("en")
                     Text("Русский").tag("ru")
                 }
-            }
-            Section(t("Storage", "Хранилище")) {
-                Text(coordinator.backupPath).font(.caption).textSelection(.enabled)
-                Button(t("Choose backup folder…", "Выбрать папку резервных копий…")) {
-                    Task { await coordinator.chooseBackupFolder() }
+                Toggle(t("Launch at login", "Запускать при входе"), isOn: Binding(
+                    get: { coordinator.loginStatus == .enabled || coordinator.loginStatus == .requiresApproval },
+                    set: { coordinator.setLogin($0) }
+                ))
+                if coordinator.loginStatus == .requiresApproval {
+                    Text(t("Approve the login item in System Settings.",
+                           "Разрешите запуск при входе в Системных настройках."))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                .disabled(coordinator.busy)
-                Button(t("Clear operation log", "Очистить журнал операций")) { coordinator.clearJournal() }
+                Toggle(t("Show in the menu bar", "Показывать в строке меню"), isOn: $coordinator.background)
+            }
+
+            Section(t("Updates", "Обновления")) {
+                Toggle(t("Watch Antigravity for updates", "Следить за обновлениями Antigravity"),
+                       isOn: $coordinator.checkUpdates)
+                    .disabled(!coordinator.background)
+                Toggle(t("Prepare a patch automatically for a new version",
+                         "Автоматически готовить патч для новой версии"), isOn: $coordinator.autoDerive)
+                    .disabled(!coordinator.background || !coordinator.checkUpdates)
+                Toggle(t("Apply a new patch without asking", "Применять новый патч без спроса"),
+                       isOn: $coordinator.autoApply)
+                    .disabled(!coordinator.background || !coordinator.checkUpdates || !coordinator.autoDerive)
+                Text(t("Preparation only builds the patch and shows what would change. Turning off the last switch always asks you first.",
+                       "Подготовка только собирает патч и показывает, что изменится. Без последнего переключателя применение всегда спрашивает подтверждение."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section(t("Notifications", "Уведомления")) {
+                Toggle(t("Notify about crashes and updates", "Уведомлять о сбоях и обновлениях"), isOn: Binding(
+                    get: { coordinator.notifications },
+                    set: { value in Task { await coordinator.setNotifications(value) } }
+                ))
+                .disabled(!coordinator.background)
+            }
+
+            Section {
+                DisclosureGroup(isExpanded: $showAdvanced) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(t("Backup folder", "Папка копий"))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(coordinator.backupPath)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                        HStack {
+                            Button(t("Choose folder…", "Выбрать папку…")) {
+                                Task { await coordinator.chooseBackupFolder() }
+                            }
+                            .disabled(coordinator.busy)
+                            Button(t("Clear operation log", "Очистить журнал")) { coordinator.clearJournal() }
+                        }
+                        Text(t("Gravity Unlocker keeps the verified original here before any change.",
+                               "Перед любым изменением Gravity Unlocker сохраняет сюда проверенный оригинал."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 6)
+                } label: {
+                    Text(t("Advanced", "Дополнительно")).font(.callout.weight(.medium))
+                }
             }
         }
         .formStyle(.grouped)

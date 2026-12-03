@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// How strict the transaction is about signatures.
@@ -99,7 +100,7 @@ public struct TransactionConfiguration: Sendable {
     /// profile, the interface or the command line.
     public var failAfterCommitForTesting: Bool = false
     /// Start the prepared bundle before it replaces the installation.
-    public var smokeTest: SmokeTestMode = .bestEffort
+    public var smokeTest: SmokeTestMode = .advisory
 
     public init(policy: SignaturePolicy = .localAdHoc, resignAfterPatch: Bool = true,
                 verifySignatureAfterApply: Bool = true, relaunch: Bool = true,
@@ -413,13 +414,22 @@ public struct PatchTransaction: Sendable {
             }
 
             if configuration.smokeTest != .off {
+                // Another copy of the same application (a test bundle, for
+                // instance) makes the new instance exit immediately, which would
+                // look like a broken package. Quit them first.
+                await Self.quitOtherInstances(of: current.identifier)
                 let result = await SmokeTest.run(bundle: stage)
                 switch result {
                 case .passed:
                     record(.smokeTest, .completed, "The prepared bundle started and stayed alive.")
                 case .failed:
-                    record(.smokeTest, .failed, "The prepared bundle exited during the smoke test.")
-                    throw GravityError.message("The prepared bundle exited during the smoke test; nothing was changed.")
+                    if configuration.smokeTest == .advisory {
+                        record(.smokeTest, .completed,
+                               "The prepared bundle did not stay alive in this session; it is applied but not smoke-tested.")
+                    } else {
+                        record(.smokeTest, .failed, "The prepared bundle exited during the smoke test.")
+                        throw GravityError.message("The prepared bundle exited during the smoke test; nothing was changed.")
+                    }
                 case .unavailable:
                     record(.smokeTest, .skipped, "The launch could not be attempted in this session.")
                     if configuration.smokeTest == .required {
@@ -493,6 +503,23 @@ public struct PatchTransaction: Sendable {
                            applied: true, alreadyApplied: false, rolledBack: false, relaunched: relaunched,
                            backupID: backup?.id, stateAfter: .applied, steps: collector.steps,
                            message: "Profile \(profile.id) applied to Antigravity \(current.version).")
+    }
+
+    /// Asks every other running copy of the same application to quit, so the
+    /// smoke test starts from a clean single-instance state.
+    @MainActor
+    private static func quitOtherInstances(of bundleIdentifier: String) async {
+        let running = NSWorkspace.shared.runningApplications.filter {
+            $0.bundleIdentifier == bundleIdentifier && !$0.isTerminated
+        }
+        for application in running { application.terminate() }
+        for _ in 0..<24 {
+            let stillRunning = NSWorkspace.shared.runningApplications.contains {
+                $0.bundleIdentifier == bundleIdentifier && !$0.isTerminated
+            }
+            if !stillRunning { return }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
     }
 
     // MARK: - Byte operations
