@@ -90,9 +90,20 @@ notes="$dist/SIGNING.txt"
     fi
 } > "$notes"
 
+# A single folder, zipped, is what a person actually forwards to someone else.
+folder="$stage/package/GravityUnlocker-$version"
+mkdir -p "$folder"
+ditto "$app" "$folder/GravityUnlocker.app"
+cp "$dist/Установить Gravity Unlocker.command" "$folder/"
+chmod 0755 "$folder/Установить Gravity Unlocker.command"
+cp "КАК-УСТАНОВИТЬ.md" "$folder/"
+chmod 0644 "$folder/КАК-УСТАНОВИТЬ.md"
+rm -f "$dist/GravityUnlocker-$version-macOS.zip"
+ditto -c -k --sequesterRsrc --keepParent "$folder" "$dist/GravityUnlocker-$version-macOS.zip"
+
 (
     cd "$dist"
-    shasum -a 256 "GravityUnlocker-$version.dmg" gravity > SHA256SUMS
+    shasum -a 256 "GravityUnlocker-$version.dmg" "GravityUnlocker-$version-macOS.zip" gravity > SHA256SUMS
 )
 cat "$notes"
 echo
