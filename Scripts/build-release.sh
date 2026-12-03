@@ -28,6 +28,7 @@ done
 mkdir -p "$stage/GravityUnlocker.app/Contents/MacOS" "$stage/GravityUnlocker.app/Contents/Resources" "$dist"
 contents="$stage/GravityUnlocker.app/Contents"
 cp Resources/Info.plist "$contents/Info.plist"
+cp Resources/Icon/GravityUnlocker.icns "$contents/Resources/GravityUnlocker.icns"
 
 for target in GravityUnlocker gravity; do
     lipo -create ".build/arm64-apple-macosx/release/$target" \
