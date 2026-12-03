@@ -17,6 +17,9 @@ struct SettingsView: View {
                 Toggle(t("Menu bar and background monitoring", "Строка меню и фоновое наблюдение"), isOn: $coordinator.background)
                 Toggle(t("Automatically check for changes to Antigravity", "Автоматически проверять обновления Antigravity"), isOn: $coordinator.checkUpdates)
                     .disabled(!coordinator.background)
+                Toggle(t("Prepare a profile automatically for a new build",
+                         "Автоматически готовить профиль для новой сборки"), isOn: $coordinator.autoDerive)
+                    .disabled(!coordinator.background || !coordinator.checkUpdates)
                 Toggle(t("Automatically apply a confirmed compatible update",
                          "Автоматически применять подтверждённое совместимое обновление"), isOn: $coordinator.autoApply)
                     .disabled(!coordinator.background || !coordinator.checkUpdates)

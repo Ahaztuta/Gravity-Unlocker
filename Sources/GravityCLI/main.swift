@@ -84,7 +84,7 @@ struct GravityCLI {
         "scan": ["--app"],
         "status": ["--app", "--backups", "--profiles"],
         "profiles": ["--profiles"],
-        "profile": ["--profiles"],
+        "profile": ["--profiles", "--app", "--literal", "--replacement", "--occurrences", "--out"],
         "apply": ["--app", "--profiles", "--backups"],
         "verify": ["--app", "--backups", "--profiles"],
         "watch": ["--app", "--profiles", "--backups", "--interval"],
@@ -96,7 +96,7 @@ struct GravityCLI {
 
     private static let booleanOptions: Set<String> = [
         "--json", "--dry-run", "--yes", "--external-ip", "--require-available",
-        "--auto-apply", "--no-relaunch", "--help"
+        "--auto-apply", "--no-relaunch", "--smoke", "--help"
     ]
 
     private static func parse(_ arguments: [String]) throws -> Arguments {
@@ -128,13 +128,19 @@ struct GravityCLI {
                 parsed.positionals.append(argument)
             }
         }
-        if command == "profile", parsed.positionals.first == "inspect" {
-            parsed.positionals.removeFirst()
-            guard parsed.positionals.count == 1 else {
-                throw CLIExit(code: .usage, message: "gravity profile inspect ID")
+        if command == "profile" {
+            guard let subcommand = parsed.positionals.first, ["inspect", "derive"].contains(subcommand) else {
+                throw CLIExit(code: .usage, message: "gravity profile inspect ID | gravity profile derive --app PATH")
             }
-        } else if command == "profile" {
-            throw CLIExit(code: .usage, message: "gravity profile inspect ID")
+            parsed.positionals.removeFirst()
+            parsed.values["_subcommand"] = subcommand
+            if subcommand == "inspect" {
+                guard parsed.positionals.count == 1 else {
+                    throw CLIExit(code: .usage, message: "gravity profile inspect ID")
+                }
+            } else if !parsed.positionals.isEmpty {
+                throw CLIExit(code: .usage, message: "gravity profile derive takes no positional arguments")
+            }
         }
         return parsed
     }
@@ -164,8 +170,14 @@ struct GravityCLI {
             try output(CatalogReport(catalog))
             return .ok
         case "profile":
-            guard let profile = catalog.profile(id: parsed.positionals[0]) else {
-                throw CLIExit(code: .notFound, message: "No profile with identifier \(parsed.positionals[0]).")
+            if parsed.values["_subcommand"] == "derive" {
+                return try derive(parsed, explicit: explicit)
+            }
+            guard let identifier = parsed.positionals.first else {
+                throw CLIExit(code: .usage, message: "gravity profile inspect ID")
+            }
+            guard let profile = catalog.profile(id: identifier) else {
+                throw CLIExit(code: .notFound, message: "No profile with identifier \(identifier).")
             }
             try output(ProfileDetail(profile: profile,
                                      issues: catalog.issues.filter { $0.profileID == profile.id }))
@@ -226,6 +238,26 @@ struct GravityCLI {
 
     // MARK: - Commands
 
+    private static func derive(_ parsed: Arguments, explicit: URL?) throws -> ExitCode {
+        let app = try installation(explicit)
+        let rule = DerivationRule(
+            literal: parsed.values["--literal"] ?? "ineligible",
+            replacement: parsed.values["--replacement"] ?? "inexigible",
+            expectedOccurrences: parsed.values["--occurrences"].flatMap(Int.init))
+        let derived: DerivedProfile
+        do {
+            derived = try ProfileDeriver.derive(from: app, rule: rule)
+        } catch let error as DerivationError {
+            throw CLIExit(code: .unsupported, message: error.localizedDescription)
+        }
+        let directory = parsed.values["--out"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? ProfileDeriver.userDirectory
+        let saved = try ProfileDeriver.save(derived, to: directory)
+        try output(DerivationReport(profile: derived.profile, savedAt: saved.path,
+                                    occurrences: derived.occurrenceCount, warnings: derived.warnings))
+        return .ok
+    }
+
     private static func apply(_ parsed: Arguments, store: BackupManager, catalog: ProfileCatalog,
                               explicit: URL?) async throws -> ExitCode {
         let app = try installation(explicit)
@@ -233,6 +265,9 @@ struct GravityCLI {
         let confirmed = parsed.flags.contains("--yes")
         var configuration = TransactionConfiguration.production
         if parsed.flags.contains("--no-relaunch") { configuration.relaunch = false }
+        // A non-interactive session usually cannot start a GUI app, so the smoke
+        // test is opt-in from the command line and on by default in the app.
+        configuration.smokeTest = parsed.flags.contains("--smoke") ? .bestEffort : .off
         let transaction = PatchTransaction(catalog: catalog, store: store, configuration: configuration,
                                            log: AuditLog())
         if dryRun {
@@ -410,6 +445,13 @@ struct GravityCLI {
             verifiedForRealClient = profile.isVerifiedForRealClient
             targetCount = profile.targets.count
         }
+    }
+
+    private struct DerivationReport: Encodable {
+        let profile: CompatibilityProfile
+        let savedAt: String
+        let occurrences: Int
+        let warnings: [String]
     }
 
     private struct ProfileDetail: Encodable {

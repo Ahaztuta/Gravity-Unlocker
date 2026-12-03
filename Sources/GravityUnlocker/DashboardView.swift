@@ -147,6 +147,11 @@ struct DashboardView: View {
                         Task { await coordinator.prepareApply() }
                     }
                     .disabled(!canApply)
+                    if canDerive {
+                        Button(t("Prepare profile for this build", "Подготовить профиль для этой сборки")) {
+                            Task { await coordinator.deriveProfile() }
+                        }
+                    }
                 }
                 HStack {
                     Button(t("Restart Antigravity…", "Перезапустить Antigravity…")) { confirmRestart = true }
@@ -165,6 +170,12 @@ struct DashboardView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var canDerive: Bool {
+        !coordinator.busy && coordinator.selected != nil &&
+            coordinator.profile.state == .noProfile &&
+            coordinator.status?.signature.state == .originalGoogle
     }
 
     private var canApply: Bool {

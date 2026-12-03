@@ -30,6 +30,7 @@ gravity scan
 gravity profiles
 gravity profile inspect synthetic-desktop-demo
 gravity status --app "/Applications/Antigravity.app"
+gravity profile derive --app PATH          # профиль под эту сборку
 gravity apply --dry-run --app PATH
 gravity apply --yes --app PATH
 gravity verify --app PATH

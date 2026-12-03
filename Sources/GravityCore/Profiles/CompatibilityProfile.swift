@@ -257,9 +257,8 @@ public enum ProfileValidator {
             && profile.verification.expectedSignature != "any" {
             issues.append(.error(id, "verification.expectedSignature", "Unknown expected signature kind."))
         }
-        if profile.testStatus.state != "synthetic" && profile.testStatus.state != "verified"
-            && profile.testStatus.state != "unverified" {
-            issues.append(.error(id, "testStatus.state", "Test status must be synthetic, unverified or verified."))
+        if !["synthetic", "verified", "unverified", "derived"].contains(profile.testStatus.state) {
+            issues.append(.error(id, "testStatus.state", "Test status must be synthetic, unverified, derived or verified."))
         }
 
         var seenPaths: Set<String> = []

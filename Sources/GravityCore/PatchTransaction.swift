@@ -25,6 +25,7 @@ public enum ApplyStep: String, Codable, Sendable, CaseIterable {
     case stage
     case verifyStaged
     case signature
+    case smokeTest
     case commit
     case verifyFinal
     case relaunch
@@ -97,6 +98,8 @@ public struct TransactionConfiguration: Sendable {
     /// atomic exchange restores the previous bundle. It is never set by a
     /// profile, the interface or the command line.
     public var failAfterCommitForTesting: Bool = false
+    /// Start the prepared bundle before it replaces the installation.
+    public var smokeTest: SmokeTestMode = .bestEffort
 
     public init(policy: SignaturePolicy = .localAdHoc, resignAfterPatch: Bool = true,
                 verifySignatureAfterApply: Bool = true, relaunch: Bool = true,
@@ -114,9 +117,13 @@ public struct TransactionConfiguration: Sendable {
 
     /// The configuration used for synthetic fixtures: everything is exercised
     /// except the signature machinery, which has nothing to sign.
-    public static let synthetic = TransactionConfiguration(policy: .synthetic, resignAfterPatch: false,
-                                                           verifySignatureAfterApply: false, relaunch: false,
-                                                           requireGoogleSignatureForBackup: false)
+    public static var synthetic: TransactionConfiguration {
+        var configuration = TransactionConfiguration(policy: .synthetic, resignAfterPatch: false,
+                                                      verifySignatureAfterApply: false, relaunch: false,
+                                                      requireGoogleSignatureForBackup: false)
+        configuration.smokeTest = .off
+        return configuration
+    }
 }
 
 /// Applies one profile to one installation as a single transaction.
@@ -251,6 +258,7 @@ public struct PatchTransaction: Sendable {
             record(.stage, .skipped, "Nothing to do.")
             record(.verifyStaged, .skipped, "Nothing to do.")
             record(.signature, .skipped, "Nothing to do.")
+            record(.smokeTest, .skipped, "Nothing to do.")
             record(.commit, .skipped, "Nothing to do.")
             record(.verifyFinal, .completed, "Profile \(profile.id) is already active.")
             record(.relaunch, .skipped, "Not requested.")
@@ -402,6 +410,24 @@ public struct PatchTransaction: Sendable {
                     break
                 }
                 record(.signature, .completed, "Staged signature: \(status.state.rawValue).")
+            }
+
+            if configuration.smokeTest != .off {
+                let result = await SmokeTest.run(bundle: stage)
+                switch result {
+                case .passed:
+                    record(.smokeTest, .completed, "The prepared bundle started and stayed alive.")
+                case .failed:
+                    record(.smokeTest, .failed, "The prepared bundle exited during the smoke test.")
+                    throw GravityError.message("The prepared bundle exited during the smoke test; nothing was changed.")
+                case .unavailable:
+                    record(.smokeTest, .skipped, "The launch could not be attempted in this session.")
+                    if configuration.smokeTest == .required {
+                        throw GravityError.message("The smoke test is required but could not be attempted.")
+                    }
+                }
+            } else {
+                record(.smokeTest, .skipped, "The smoke test is disabled.")
             }
 
             // 12. Atomic exchange.

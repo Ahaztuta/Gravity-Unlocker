@@ -84,6 +84,9 @@ final class AppCoordinator {
     var checkUpdates: Bool { didSet { defaults.set(checkUpdates, forKey: "checkUpdates"); watch() } }
     var notifications: Bool { didSet { defaults.set(notifications, forKey: "notifications") } }
     var autoApply: Bool { didSet { defaults.set(autoApply, forKey: "autoApply") } }
+    /// Prepare a profile for a new build automatically when its files are still
+    /// Google-signed. It is only prepared, never applied without confirmation.
+    var autoDerive: Bool { didSet { defaults.set(autoDerive, forKey: "autoDerive") } }
 
     init() {
         let defaults = UserDefaults.standard
@@ -93,6 +96,7 @@ final class AppCoordinator {
         checkUpdates = defaults.object(forKey: "checkUpdates") as? Bool ?? true
         notifications = defaults.bool(forKey: "notifications")
         autoApply = defaults.bool(forKey: "autoApply")
+        autoDerive = defaults.bool(forKey: "autoDerive")
         manualPaths = defaults.stringArray(forKey: "manualPaths") ?? []
         loginStatus = BackgroundAgent.loginStatus
         audit.write(.info, "app.start", "Gravity Unlocker started.")
@@ -234,7 +238,12 @@ final class AppCoordinator {
                     let outcome = UpdateCycle.evaluate(app: app, previous: fingerprint, catalog: result.7, store: store)
                     lastUpdate = outcome
                     await notifyUpdate(outcome)
-                    if autoApply && outcome.canApplyAutomatically {
+                    if autoDerive && outcome.state == .unsupported,
+                       status?.signature.state == .originalGoogle,
+                       profile.state == .noProfile {
+                        _ = await deriveProfile(quiet: true)
+                    }
+                    if autoApply && (lastUpdate?.canApplyAutomatically ?? false) {
                         await applyConfirmed(current: app)
                     }
                 }
@@ -261,6 +270,27 @@ final class AppCoordinator {
                 }
             }
         }
+    }
+
+    /// Builds a profile for the current installation from the shipped rule and
+    /// stores it in the user catalogue. Read-only with respect to Antigravity.
+    @discardableResult
+    func deriveProfile(quiet: Bool = false) async -> CompatibilityProfile? {
+        guard let app = selected else { return nil }
+        var result: CompatibilityProfile?
+        await perform("derive-profile") {
+            let rule = DerivationRule(literal: "ineligible", replacement: "inexigible")
+            let derived = try ProfileDeriver.derive(from: app, rule: rule)
+            _ = try ProfileDeriver.save(derived, to: ProfileDeriver.userDirectory)
+            result = derived.profile
+            catalog = ProfileCatalog.load()
+            profile = ProfileResolver.assess(app, catalog: catalog)
+            if !quiet {
+                notice = t("Profile \(derived.profile.id) prepared for \(app.version). Review the plan before applying.",
+                           "Профиль \(derived.profile.id) подготовлен для \(app.version). Проверьте план перед применением.")
+            }
+        }
+        return result
     }
 
     /// Builds the dry-run plan and asks for confirmation. Nothing is written here.
