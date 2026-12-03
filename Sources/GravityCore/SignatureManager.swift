@@ -77,11 +77,11 @@ public enum SignatureManager {
 
         // Not Google's signature. Distinguish "locally re-signed after a change"
         // from "no signature" and from "damaged package".
+        // A bundle whose seal no longer matches can still carry a signature;
+        // `SecCodeCopySigningInformation` then reports nothing useful. The
+        // distinction that matters is whether any nested component was signed
+        // locally after a change.
         let signing = signingFlags(code)
-        guard signing.hasSignature else {
-            return SignatureStatus(state: .unsigned, validGoogleSignature: false, code: status,
-                                   detail: message(status), localComponents: [], brokenComponents: [])
-        }
         let components = nestedComponents(of: url)
         let local = components.filter { $0.state == .localAdHoc || $0.state == .unsigned }.map(\.path)
         let broken = components.filter { $0.state == .invalid || $0.state == .damagedBundle }.map(\.path)
@@ -111,8 +111,9 @@ public enum SignatureManager {
 
     /// Bounded check of the files most likely to carry a signature problem.
     private static func nestedComponents(of url: URL) -> [ComponentStatus] {
-        guard url.pathExtension.lowercased() == "app",
-              let app = try? AppDiscovery.inspect(url) else { return [] }
+        // Any bundle-shaped directory is inspected, not only one ending in
+        // `.app`: a staging copy is exchanged with the installation by name.
+        guard let app = try? AppDiscovery.inspect(url) else { return [] }
         return components(of: app)
     }
 

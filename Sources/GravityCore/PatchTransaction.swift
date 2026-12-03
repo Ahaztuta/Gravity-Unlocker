@@ -401,10 +401,11 @@ public struct PatchTransaction: Sendable {
             committed = true
             record(.commit, .completed, "Bundles exchanged atomically.")
 
-            // 13. Prove the live bundle now matches the profile.
+            // 13. Prove the live bundle now matches the profile. A re-signed
+            // Mach-O carries a signature blob, so either checksum is accepted.
             for target in profile.targets {
                 let live = try FileIntegrity.sha256(current.url.appending(path: target.path))
-                guard live == target.expectedSHA256 else {
+                guard target.acceptedHashes.contains(live) else {
                     throw GravityError.message("Final verification failed for \(target.path).")
                 }
             }

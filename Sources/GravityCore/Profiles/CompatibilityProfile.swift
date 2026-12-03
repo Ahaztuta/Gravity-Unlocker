@@ -48,19 +48,33 @@ public struct ProfileOperation: Codable, Hashable, Sendable {
 public struct ProfileTarget: Codable, Hashable, Sendable {
     public let path: String
     public let originalSHA256: String
+    /// Checksum of the target after the declared operations, before any local
+    /// re-signature.
     public let expectedSHA256: String
+    /// Checksum after the ad-hoc re-signature a modified Mach-O needs. Ad-hoc
+    /// signing embeds a signature blob, so the bytes legitimately differ from
+    /// `expectedSHA256`; both values count as "the profile is active".
+    public let signedSHA256: String?
     public let expectedMode: Int?
     public let operations: [ProfileOperation]
 
     public init(path: String, originalSHA256: String, expectedSHA256: String,
-                expectedMode: Int? = nil, operations: [ProfileOperation]) {
+                signedSHA256: String? = nil, expectedMode: Int? = nil,
+                operations: [ProfileOperation]) {
         self.path = path
         self.originalSHA256 = originalSHA256
         self.expectedSHA256 = expectedSHA256
+        self.signedSHA256 = signedSHA256
         self.expectedMode = expectedMode
         self.operations = operations
     }
 
+    /// Every checksum that counts as "this target already matches the profile".
+    public var acceptedHashes: Set<String> {
+        var hashes: Set<String> = [expectedSHA256]
+        if let signedSHA256 { hashes.insert(signedSHA256) }
+        return hashes
+    }
 }
 
 public struct ProfileConditions: Codable, Hashable, Sendable {
@@ -276,6 +290,14 @@ public enum ProfileValidator {
         }
         if target.originalSHA256 == target.expectedSHA256 {
             issues.append(.error(id, "target.checksums", "Target \(target.path) declares identical original and expected checksums, which would make the operation a no-op."))
+        }
+        if let signed = target.signedSHA256 {
+            if !isSHA256(signed) {
+                issues.append(.error(id, "target.signedSHA256", "Signed checksum of \(target.path) must be 64 lowercase hex characters."))
+            }
+            if signed == target.originalSHA256 {
+                issues.append(.error(id, "target.signedSHA256", "Signed checksum of \(target.path) equals the original checksum."))
+            }
         }
         if let mode = target.expectedMode, mode < 0 || mode > 0o7777 {
             issues.append(.error(id, "target.expectedMode", "POSIX mode of \(target.path) is out of range."))

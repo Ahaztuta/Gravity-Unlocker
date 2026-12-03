@@ -44,8 +44,9 @@ public enum BundleOperations {
     /// A unique sibling path on the same volume as `bundle`, which an atomic
     /// rename can exchange with it.
     public static func sibling(of bundle: URL, label: String) -> URL {
-        bundle.deletingLastPathComponent()
-            .appending(path: ".gravity-\(label)-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let suffix = bundle.pathExtension.lowercased() == "app" ? ".app" : ""
+        return bundle.deletingLastPathComponent()
+            .appending(path: ".gravity-\(label)-\(UUID().uuidString)\(suffix)", directoryHint: .isDirectory)
     }
 
     /// Deletes staging directories left behind by an interrupted run.

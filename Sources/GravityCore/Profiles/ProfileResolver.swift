@@ -131,7 +131,7 @@ public enum ProfileResolver {
             let mode = (attributes?[.posixPermissions] as? NSNumber)?.intValue
             return TargetInspection(path: target.path, exists: true, sha256: hash, mode: mode,
                                     matchesOriginal: hash == target.originalSHA256,
-                                    matchesExpected: hash == target.expectedSHA256)
+                                    matchesExpected: hash.map { target.acceptedHashes.contains($0) } ?? false)
         }
     }
 

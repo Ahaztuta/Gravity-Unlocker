@@ -91,10 +91,14 @@ public struct ProfileCatalog: Sendable {
                     let profile = try decode(Data(contentsOf: url))
                     let problems = ProfileValidator.validate(profile)
                     if let duplicate = collected[profile.id] {
+                        // The same file reached through two search paths is not a
+                        // conflict; only different content under one id is.
+                        if duplicate == profile { continue }
                         issues.append(.error(profile.id, "duplicate",
-                                             "\(name) repeats profile id \(profile.id) already provided by another file" +
-                                             (duplicate == profile ? "." : " with different content.")))
-                        rejected.append(RejectedProfile(name: name, issues: [.error(profile.id, "duplicate", "Duplicate identifier.")]))
+                                             "\(name) repeats profile id \(profile.id) with different content."))
+                        rejected.append(RejectedProfile(name: name, issues: [
+                            .error(profile.id, "duplicate", "Duplicate identifier with different content.")
+                        ]))
                         continue
                     }
                     let hard = problems.filter { $0.severity == .error }

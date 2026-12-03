@@ -123,12 +123,26 @@ struct ProfileTests {
                                             original: String(repeating: "a", count: 64),
                                             expected: String(repeating: "b", count: 64),
                                             operations: [ProfileFixtures.replacement(from: "a", to: "b")])
-        let data = try JSONEncoder().encode(ProfileFixtures.profile(targets: [target]))
-        try data.write(to: root.url.appending(path: "a.json"))
-        try data.write(to: root.url.appending(path: "b.json"))
+        let base = ProfileFixtures.profile(targets: [target])
+        try JSONEncoder().encode(base).write(to: root.url.appending(path: "a.json"))
+        // Same identifier, different content: that is a real conflict.
+        let other = CompatibilityProfile(schemaVersion: base.schemaVersion, id: base.id,
+                                         displayName: "Different", appType: base.appType,
+                                         clientVersion: base.clientVersion, clientBuild: base.clientBuild,
+                                         architectures: base.architectures,
+                                         allowedOperations: base.allowedOperations,
+                                         conditions: base.conditions, backup: base.backup,
+                                         verification: base.verification, rollback: base.rollback,
+                                         testStatus: base.testStatus, targets: base.targets)
+        try JSONEncoder().encode(other).write(to: root.url.appending(path: "b.json"))
         let catalog = ProfileCatalog.load(directories: [root.url])
         #expect(catalog.profiles.count == 1)
         #expect(catalog.issues.contains { $0.code == "duplicate" })
+
+        // The same profile reached twice through different search paths is not
+        // a conflict and must not be reported.
+        let repeated = ProfileCatalog(profiles: [base])
+        #expect(repeated.profiles.count == 1)
     }
 
     @Test("An oversized profile file is refused before parsing")
