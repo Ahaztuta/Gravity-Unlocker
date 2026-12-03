@@ -68,6 +68,19 @@ public enum UserFacingError {
     }
 }
 
+/// True when the failure is macOS refusing the change rather than a problem with
+/// the files: the user must grant the application permission.
+public extension UserFacingError {
+    static func isPermissionFailure(_ error: Error) -> Bool {
+        if let posix = error as? POSIXError, posix.code == .EPERM || posix.code == .EACCES {
+            return true
+        }
+        let text = error.localizedDescription.lowercased()
+        return text.contains("operation not permitted") || text.contains("eperm") ||
+            text.contains("permission denied") || text.contains("not authorized")
+    }
+}
+
 /// Checks that decide whether an operation can even be attempted.
 public enum EnvironmentCheck {
     public static func run(app: Installation?, catalog: ProfileCatalog, store: BackupManager,

@@ -50,6 +50,16 @@ struct DiagnosticsReportTests {
         #expect(UserFacingError.describe(unsupported).contains("9.9"))
     }
 
+    @Test("A permission refusal is recognised so the settings pane can be opened")
+    func detectsPermissionFailure() {
+        let posix = POSIXError(.EPERM)
+        #expect(UserFacingError.isPermissionFailure(posix))
+        let message = GravityError.message("Operation not permitted")
+        #expect(UserFacingError.isPermissionFailure(message))
+        let other = GravityError.message("No such file")
+        #expect(!UserFacingError.isPermissionFailure(other))
+    }
+
     @Test("A problem report carries state but no secrets")
     func reportHasNoSecrets() throws {
         let audit = AuditLog(directory: try TemporaryDirectory("env-report").url, minimumLevel: .debug)

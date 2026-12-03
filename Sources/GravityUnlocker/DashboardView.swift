@@ -132,9 +132,16 @@ struct DashboardView: View {
                     .buttonStyle(.link)
             }
             ForEach(coordinator.environment) { issue in
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(issue.message).font(.callout)
                     Text(issue.advice).font(.caption).foregroundStyle(.secondary)
+                    if issue.kind == .permissions {
+                        Button(t("Open settings", "Открыть настройки")) {
+                            coordinator.openAppManagementSettings()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
                 }
             }
         }

@@ -13,9 +13,19 @@ struct DiagnosticsView: View {
                         .foregroundStyle(.green)
                 } else {
                     ForEach(coordinator.environment) { issue in
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(issue.message).font(.callout)
                             Text(issue.advice).font(.caption).foregroundStyle(.secondary)
+                            if issue.kind == .permissions {
+                                Button(t("Open App Management settings", "Открыть «Управление приложениями»")) {
+                                    coordinator.openAppManagementSettings()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                Text(t("After enabling the switch, quit and reopen Gravity Unlocker.",
+                                       "После включения переключателя закройте и откройте Gravity Unlocker."))
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }

@@ -426,6 +426,13 @@ final class AppCoordinator {
         await refresh()
     }
 
+    /// Opens the System Settings pane where the user grants this app permission
+    /// to modify other applications. The user only has to flip the switch.
+    @discardableResult
+    func openAppManagementSettings() -> Bool {
+        SettingsOpener.openAppManagement()
+    }
+
     func setLogin(_ enabled: Bool) {
         do {
             try BackgroundAgent.setLogin(enabled)
@@ -527,6 +534,14 @@ final class AppCoordinator {
         } catch {
             if record { notice = UserFacingError.describe(error) }
             audit.write(.error, "operation.\(operation)", error.localizedDescription)
+            if UserFacingError.isPermissionFailure(error) {
+                // Take the user straight to the switch they have to flip.
+                let opened = SettingsOpener.openAppManagement()
+                if opened, record {
+                    notice = (notice ?? "") + "\n\n" + t("System Settings was opened: enable Gravity Unlocker under App Management, then try again.",
+                                                          "Открыты Системные настройки: включите Gravity Unlocker в разделе «Управление приложениями» и повторите.")
+                }
+            }
         }
         if record {
             let entry = OperationEntry(operation: operation, succeeded: succeeded, message: notice)
