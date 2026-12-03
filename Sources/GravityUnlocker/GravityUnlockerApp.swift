@@ -9,10 +9,12 @@ struct GravityUnlockerApp: App {
     var body: some Scene {
         Window("Gravity Unlocker", id: "main") {
             DashboardView(coordinator: coordinator)
-                .frame(minWidth: 690, minHeight: 470)
+                .frame(minWidth: 720, minHeight: 560)
+                .background(.background)
                 .task { await coordinator.refresh() }
         }
-        .defaultSize(width: 780, height: 560)
+        .defaultSize(width: 820, height: 680)
+        .windowStyle(.hiddenTitleBar)
 
         Settings { SettingsView(coordinator: coordinator).frame(width: 540) }
 

@@ -6,12 +6,12 @@ struct DashboardView: View {
     @State private var confirmRestart = false
     @State private var confirmRestore = false
     @State private var showDetails = false
-    @State private var showAdvanced = false
     @State private var tab = 0
 
     var body: some View {
         TabView(selection: $tab) {
-            main.tabItem { Label(t("Main", "Главное"), systemImage: "house") }
+            main
+                .tabItem { Label(t("Main", "Главное"), systemImage: "house") }
                 .tag(0)
             DiagnosticsView(coordinator: coordinator)
                 .tabItem { Label(t("Diagnostics", "Диагностика"), systemImage: "waveform.path.ecg") }
@@ -20,7 +20,9 @@ struct DashboardView: View {
                 .tabItem { Label(t("Backups", "Копии"), systemImage: "archivebox") }
                 .tag(2)
         }
-        .padding(16)
+        .padding(.horizontal, 18)
+        .padding(.bottom, 14)
+        .padding(.top, 30)
         .confirmationDialog(t("Apply the patch?", "Применить патч?"),
                             isPresented: Binding(get: { coordinator.pendingPlan != nil },
                                                  set: { if !$0 { coordinator.pendingPlan = nil } }),
@@ -55,80 +57,109 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - Main screen
+    // MARK: - Main
 
     private var main: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(spacing: Theme.gap) {
                 hero
                 if !coordinator.environment.isEmpty { environmentCard }
-                serviceRow
-                details
+                serviceCard
+                detailsCard
+                footer
             }
-            .padding(.bottom, 8)
+            .padding(.top, 8)
         }
+        .scrollIndicators(.never)
     }
 
     private var hero: some View {
-        HStack(alignment: .top, spacing: 18) {
-            Image(systemName: heroIcon)
-                .font(.system(size: 46))
-                .foregroundStyle(heroColor)
-                .frame(width: 56)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(heroTitle).font(.title2.weight(.semibold))
-                Text(heroSubtitle).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
-                    primaryButton
-                    if coordinator.patchStatus == .applied {
-                        Button(t("Restore original", "Вернуть оригинал")) { confirmRestore = true }
-                            .disabled(coordinator.backups.isEmpty || coordinator.busy)
-                    }
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 16) {
+                ZStack {
+                    Circle().fill(tint.opacity(0.16)).frame(width: 62, height: 62)
+                    Image(systemName: heroIcon)
+                        .font(.system(size: 28, weight: .semibold))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(tint)
                 }
-                .padding(.top, 4)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(heroTitle)
+                        .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    Text(heroSubtitle)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                statusPill
             }
-            Spacer()
+            HStack(spacing: 10) {
+                primaryButton
+                if coordinator.patchStatus == .applied {
+                    Button(t("Restore original", "Вернуть оригинал")) { confirmRestore = true }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.large)
+                        .disabled(coordinator.backups.isEmpty || coordinator.busy)
+                }
+            }
         }
-        .padding(20)
+        .padding(Theme.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16).fill(heroColor.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(heroColor.opacity(0.35), lineWidth: 1))
+        .cardSurface(tint)
     }
 
     @ViewBuilder private var primaryButton: some View {
         if coordinator.busy {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(t("Working…", "Выполняется…"))
+                Text(t("Working…", "Выполняется…")).font(.callout)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 8)
         } else if coordinator.selected == nil {
             Button(t("Choose Antigravity…", "Выбрать Antigravity…")) { Task { await coordinator.chooseApp() } }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
         } else if coordinator.patchStatus == .applied {
             Button(t("Check again", "Проверить снова")) { Task { await coordinator.refresh() } }
-                .buttonStyle(.bordered).controlSize(.large)
+                .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
         } else if coordinator.profile.state == .available {
             Button(t("Apply patch", "Пропатчить")) { Task { await coordinator.prepareApply() } }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+                .tint(tint)
         } else if canDerive {
             Button(t("Prepare patch for this version", "Подготовить патч для этой версии")) {
                 Task { await coordinator.deriveProfile() }
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
+            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+            .tint(tint)
         } else {
             Button(t("Check again", "Проверить снова")) { Task { await coordinator.refresh() } }
-                .buttonStyle(.bordered).controlSize(.large)
+                .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
         }
     }
 
+    private var statusPill: some View {
+        HStack(spacing: 6) {
+            Circle().fill(tint).frame(width: 7, height: 7)
+            Text(pillText).font(.caption.weight(.medium))
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(tint.opacity(0.12)))
+    }
+
     private var environmentCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                Text(t("Needs attention", "Нужно внимание")).font(.callout.weight(.semibold))
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.orange)
+                Text(t("Needs attention", "Нужно внимание"))
+                    .font(.callout.weight(.semibold))
                 Spacer()
-                Button(t("More", "Подробнее")) { tab = 1 }
+                Button(t("Details", "Подробнее")) { tab = 1 }
                     .buttonStyle(.link)
             }
             ForEach(coordinator.environment) { issue in
@@ -139,75 +170,108 @@ struct DashboardView: View {
                         Button(t("Open settings", "Открыть настройки")) {
                             coordinator.openAppManagementSettings()
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
                     }
                 }
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.35), lineWidth: 1))
+        .cardSurface(.orange)
     }
 
-    private var serviceRow: some View {
+    private var serviceCard: some View {
         HStack(spacing: 12) {
-            Image(systemName: serviceIcon).foregroundStyle(serviceColor).font(.title3)
-            VStack(alignment: .leading, spacing: 2) {
+            Image(systemName: serviceIcon)
+                .font(.title3)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(serviceColor)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(serviceTitle).font(.callout.weight(.medium))
                 Text(serviceText).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button(t("Check", "Проверить")) {
-                Task { await coordinator.refreshRegional() }
-            }
-            .buttonStyle(.bordered)
-            .disabled(coordinator.busy)
+            Button(t("Check", "Проверить")) { Task { await coordinator.refreshRegional() } }
+                .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                .disabled(coordinator.busy)
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.25)))
+        .cardSurface()
     }
 
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            DisclosureGroup(isExpanded: $showDetails) {
-                VStack(alignment: .leading, spacing: 8) {
-                    LabeledContent(t("Antigravity", "Antigravity"),
-                                   value: coordinator.selected.map { "\($0.name) \($0.version)" } ?? "—")
-                    LabeledContent(t("Files", "Файлы"), value: filesSummary)
-                    LabeledContent(t("Signature", "Подпись"), value: signature)
-                    LabeledContent(t("Gatekeeper", "Gatekeeper"), value: gatekeeper)
-                    LabeledContent(t("Last change", "Последнее изменение"),
-                                   value: coordinator.status?.lastModified.map {
-                                       $0.formatted(date: .abbreviated, time: .shortened)
-                                   } ?? "—")
-                    LabeledContent(t("Last action", "Последнее действие"),
-                                   value: coordinator.lastOperation.map {
-                                       "\(operationName($0.operation)) · \($0.succeeded ? t("done", "готово") : t("failed", "ошибка"))"
-                                   } ?? "—")
-                    if let message = coordinator.lastOperation?.message {
-                        Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                    }
-                    if let profile = coordinator.profile.profile {
-                        LabeledContent(t("Patch", "Патч"), value: "\(profile.id) · \(profile.testStatus.state)")
-                    }
-                    HStack(spacing: 10) {
-                        Button(t("Restart Antigravity", "Перезапустить Antigravity")) { confirmRestart = true }
-                            .disabled(coordinator.selected == nil || coordinator.busy)
-                        Button(t("Re-check status", "Проверить состояние")) { Task { await coordinator.refresh() } }
-                            .disabled(coordinator.busy)
-                    }
-                    .padding(.top, 4)
+    private var detailsCard: some View {
+        DisclosureGroup(isExpanded: $showDetails) {
+            VStack(spacing: 0) {
+                detailRow(t("Antigravity", "Antigravity"),
+                          coordinator.selected.map { "\($0.name) \($0.version)" } ?? "—")
+                Divider().opacity(0.5)
+                detailRow(t("Files", "Файлы"), filesSummary)
+                Divider().opacity(0.5)
+                detailRow(t("Signature", "Подпись"), signature)
+                Divider().opacity(0.5)
+                detailRow(t("Gatekeeper", "Gatekeeper"), gatekeeper)
+                Divider().opacity(0.5)
+                detailRow(t("Last change", "Последнее изменение"),
+                          coordinator.status?.lastModified.map {
+                              $0.formatted(date: .abbreviated, time: .shortened)
+                          } ?? "—")
+                Divider().opacity(0.5)
+                detailRow(t("Last action", "Последнее действие"),
+                          coordinator.lastOperation.map {
+                              "\(operationName($0.operation)) · \($0.succeeded ? t("done", "готово") : t("failed", "ошибка"))"
+                          } ?? "—")
+                if let message = coordinator.lastOperation?.message {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 8)
+                        .textSelection(.enabled)
                 }
-                .padding(.top, 8)
-            } label: {
-                Text(t("Details", "Подробности")).font(.callout.weight(.medium))
+                HStack(spacing: 10) {
+                    Button(t("Restart Antigravity", "Перезапустить Antigravity")) { confirmRestart = true }
+                        .disabled(coordinator.selected == nil || coordinator.busy)
+                    Button(t("Save report…", "Сохранить отчёт…")) { coordinator.saveProblemReport() }
+                }
+                .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                .padding(.top, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.18)))
+            .padding(.top, 10)
+        } label: {
+            Label(t("Details", "Подробности"), systemImage: "info.circle")
+                .font(.callout.weight(.medium))
         }
+        .padding(16)
+        .cardSurface()
     }
+
+    private func detailRow(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).textSelection(.enabled)
+        }
+        .font(.callout)
+        .padding(.vertical, 6)
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("Gravity Unlocker \(coordinator.appVersion)")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+            Spacer()
+            if coordinator.selected != nil {
+                Text(coordinator.label(coordinator.state))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+
+    // MARK: - Words
 
     private func planSummary(_ plan: ApplyPlan) -> String {
         var text = t("Patch:", "Патч:") + " \(plan.profileID)\n" +
@@ -221,21 +285,24 @@ struct DashboardView: View {
         return text
     }
 
-    // MARK: - Derived labels
+    private var tint: Color {
+        switch coordinator.patchStatus {
+        case .applied:
+            return .green
+        case .partiallyApplied, .foreignModification:
+            return .orange
+        case .notApplied:
+            return coordinator.profile.state == .available ? .accentColor : Color.secondary
+        case .unavailable:
+            return Color.secondary
+        }
+    }
 
     private var heroIcon: String {
         switch coordinator.patchStatus {
         case .applied: "checkmark.seal.fill"
         case .partiallyApplied, .foreignModification: "exclamationmark.triangle.fill"
         case .notApplied, .unavailable: "shield.lefthalf.filled"
-        }
-    }
-
-    private var heroColor: Color {
-        switch coordinator.patchStatus {
-        case .applied: .green
-        case .partiallyApplied, .foreignModification: .orange
-        case .notApplied, .unavailable: .secondary
         }
     }
 
@@ -262,7 +329,7 @@ struct DashboardView: View {
             return t("The patch is active. Just open Antigravity.",
                      "Патч активен. Просто откройте Antigravity.")
         case .notApplied:
-            if let profile = coordinator.profile.profile, coordinator.profile.state == .available {
+            if coordinator.profile.state == .available {
                 return t("Antigravity \(coordinator.selected?.version ?? "") is original and a matching patch is ready.",
                          "Antigravity \(coordinator.selected?.version ?? "") оригинальный, и подходящий патч готов.")
             }
@@ -280,10 +347,18 @@ struct DashboardView: View {
         }
     }
 
-    private var filesSummary: String {
-        guard let targets = coordinator.status?.profile.targets, !targets.isEmpty else {
-            return t("—", "—")
+    private var pillText: String {
+        switch coordinator.patchStatus {
+        case .applied: t("Active", "Активно")
+        case .notApplied: t("Ready", "Готово")
+        case .partiallyApplied: t("Incomplete", "Не завершено")
+        case .foreignModification: t("Modified", "Изменено")
+        case .unavailable: t("Waiting", "Ожидание")
         }
+    }
+
+    private var filesSummary: String {
+        guard let targets = coordinator.status?.profile.targets, !targets.isEmpty else { return "—" }
         let patched = targets.filter(\.matchesExpected).count
         return "\(patched) / \(targets.count) " + t("patched", "пропатчено")
     }
@@ -317,9 +392,12 @@ struct DashboardView: View {
 
     private var serviceColor: Color {
         switch coordinator.serviceState {
-        case .confirmedAvailable: .green
-        case .regionBlocked, .accountRestricted, .organizationRestricted: .orange
-        default: .secondary
+        case .confirmedAvailable:
+            return .green
+        case .regionBlocked, .accountRestricted, .organizationRestricted:
+            return .orange
+        default:
+            return Color.secondary
         }
     }
 
