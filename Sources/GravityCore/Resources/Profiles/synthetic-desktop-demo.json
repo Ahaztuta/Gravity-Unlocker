@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "synthetic-desktop-demo",
+  "displayName": "Synthetic Antigravity fixture (profile engine self-test)",
+  "appType": "synthetic",
+  "clientVersion": "0.0.1",
+  "clientBuild": "1",
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "allowedOperations": [
+    "replaceEqualLength",
+    "setPosixPermissions"
+  ],
+  "conditions": {
+    "minimumMacOS": "14.0",
+    "requiresValidGoogleSignature": false,
+    "requiresProcessesStopped": true,
+    "notes": "Applies to throwaway fixture files only. It exists so the profile loader, the resolver and the transactional engine can be exercised without touching a real Antigravity installation."
+  },
+  "backup": {
+    "required": true,
+    "scope": "bundle"
+  },
+  "verification": {
+    "recomputeHashes": true,
+    "expectedSignature": "any"
+  },
+  "rollback": {
+    "strategy": "restoreBackup"
+  },
+  "testStatus": {
+    "state": "synthetic",
+    "verifiedOn": [
+      "macOS 14+ (Swift Testing: fixture lifecycle, idempotency, rollback)"
+    ],
+    "notes": "Not a real-client profile. No Antigravity build is supported by this file."
+  },
+  "targets": [
+    {
+      "path": "Contents/Resources/bin/language_server",
+      "originalSHA256": "461eb39c1a58cea3a79b1dcecd5df958e9088529627e130f2240c4dff2bad614",
+      "expectedSHA256": "8f2123902636471cd10476f5d66f48abe71dca6c9b12d48fc3506074a1d06521",
+      "expectedMode": 493,
+      "operations": [
+        {
+          "op": "replaceEqualLength",
+          "from": "ineligible",
+          "to": "inexigible",
+          "occurrences": 1
+        },
+        {
+          "op": "replaceEqualLength",
+          "from": "https_proxy",
+          "to": "AG_LS_PROXY",
+          "occurrences": 1
+        }
+      ]
+    }
+  ]
+}

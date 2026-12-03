@@ -1,0 +1,29 @@
+name: macOS
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - run: swift test
+      - run: swift run gravity scan
+
+  package:
+    needs: test
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: Scripts/build-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GravityUnlocker-universal
+          path: dist/GravityUnlocker.dmg
+          if-no-files-found: error
