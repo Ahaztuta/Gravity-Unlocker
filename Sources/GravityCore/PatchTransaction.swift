@@ -334,8 +334,9 @@ public struct PatchTransaction: Sendable {
         // 8. A verified original copy is a precondition, not a side effect.
         let backup: BackupManifest?
         if profile.backup.required {
-            backup = try store.createUnlocked(current, requireGoogleSignature: configuration.requireGoogleSignatureForBackup)
-            record(.backup, .completed, "Backup \(backup!.id) verified.")
+            let created = try store.createUnlocked(current, requireGoogleSignature: configuration.requireGoogleSignatureForBackup)
+            backup = created
+            record(.backup, .completed, "Backup \(created.id) verified.")
         } else {
             backup = nil
             record(.backup, .skipped, "The profile does not require a backup.")

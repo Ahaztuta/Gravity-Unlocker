@@ -51,6 +51,7 @@ final class AppCoordinator {
     private(set) var errors: [ClientError] = []
     private(set) var journal: [OperationEntry] = []
     private(set) var catalog = ProfileCatalog()
+    private(set) var environment: [EnvironmentIssue] = []
     private(set) var profile = ProfileAssessment.empty
     private(set) var regional: RegionalReport?
     private(set) var lastUpdate: UpdateOutcome?
@@ -276,6 +277,7 @@ final class AppCoordinator {
             errors = result.5
             catalog = result.7
             profile = result.2?.profile ?? .empty
+            environment = EnvironmentCheck.run(app: result.1, catalog: result.7, store: store)
             if let app = result.1 {
                 regional = RegionalDiagnostics.report(app: app, assessment: profile, errors: result.5,
                                                       network: network, previousFingerprint: networkFingerprint,
@@ -440,6 +442,45 @@ final class AppCoordinator {
         } catch { notice = error.localizedDescription }
     }
 
+    var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+    }
+
+    var appBuild: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
+    }
+
+    /// One file that explains what happened on this Mac.
+    func saveProblemReport() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "gravity-report.json"
+        panel.allowedContentTypes = [.json]
+        panel.message = t("Save a report to send to the developer.", "Сохраните отчёт, чтобы отправить разработчику.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let report = ProblemReport.make(app: selected, appVersion: appVersion, appBuild: appBuild,
+                                            signature: status?.signature,
+                                            gatekeeper: status?.gatekeeperAccepted,
+                                            assessment: profile, patchStatus: patchStatusName,
+                                            environment: environment, catalog: catalog,
+                                            audit: audit.records(limit: 200))
+            try ProblemReport.json(report).write(to: url, options: .atomic)
+            notice = t("Report saved to \(url.path)", "Отчёт сохранён: \(url.path)")
+        } catch {
+            notice = UserFacingError.describe(error)
+        }
+    }
+
+    var patchStatusName: String {
+        switch patchStatus {
+        case .notApplied: "notApplied"
+        case .applied: "applied"
+        case .partiallyApplied: "partiallyApplied"
+        case .foreignModification: "foreignModification"
+        case .unavailable: "unavailable"
+        }
+    }
+
     func exportReport() {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "gravity-diagnostics.json"
@@ -484,7 +525,7 @@ final class AppCoordinator {
             try await action()
             succeeded = true
         } catch {
-            if record { notice = error.localizedDescription }
+            if record { notice = UserFacingError.describe(error) }
             audit.write(.error, "operation.\(operation)", error.localizedDescription)
         }
         if record {

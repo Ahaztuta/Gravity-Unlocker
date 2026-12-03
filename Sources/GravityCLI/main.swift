@@ -35,10 +35,10 @@ struct GravityCLI {
             }
             Foundation.exit(exit.code.rawValue)
         } catch let error as CompatibilityError {
-            FileHandle.standardError.write(Data("gravity: \(error.localizedDescription)\n".utf8))
+            FileHandle.standardError.write(Data("gravity: \(UserFacingError.describe(error))\n".utf8))
             Foundation.exit(code(for: error).rawValue)
         } catch {
-            FileHandle.standardError.write(Data("gravity: \(error.localizedDescription)\n".utf8))
+            FileHandle.standardError.write(Data("gravity: \(UserFacingError.describe(error))\n".utf8))
             Foundation.exit(exitCode(for: error).rawValue)
         }
     }
@@ -49,7 +49,7 @@ struct GravityCLI {
     }
 
     private static let usage = """
-    Gravity Unlocker 1.0.1
+    Gravity Unlocker 1.0.2
 
     USAGE
       gravity scan        [--app PATH] [--json]
@@ -248,7 +248,7 @@ struct GravityCLI {
         do {
             derived = try ProfileDeriver.derive(from: app, rule: rule)
         } catch let error as DerivationError {
-            throw CLIExit(code: .unsupported, message: error.localizedDescription)
+            throw CLIExit(code: .unsupported, message: UserFacingError.describe(error))
         }
         let directory = parsed.values["--out"].map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? ProfileDeriver.userDirectory
@@ -343,8 +343,11 @@ struct GravityCLI {
         let errors = app.map { LogMonitor.recent(roots: LogMonitor.roots(for: $0)) } ?? LogMonitor.recent()
         let report = RegionalDiagnostics.report(app: app, assessment: assessment, errors: errors,
                                                 network: network)
+        let store = BackupManager()
+        let environment = EnvironmentCheck.run(app: app, catalog: catalog, store: store)
         let payload = DiagnosisPayload(network: network, regional: report, externalIP: ip,
-                                       installations: apps.map { "\($0.name) \($0.version) (\($0.build))" })
+                                       installations: apps.map { "\($0.name) \($0.version) (\($0.build))" },
+                                       environment: environment)
         if parsed.flags.contains("--json") {
             try output(payload)
         } else {
@@ -492,6 +495,7 @@ struct GravityCLI {
         let regional: RegionalReport
         let externalIP: IPInformation?
         let installations: [String]
+        let environment: [EnvironmentIssue]
         let routeScope = "Probes use Gravity Unlocker's own route. Reachability does not verify account access or app-specific VPN rules."
     }
 

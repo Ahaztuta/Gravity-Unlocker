@@ -7,14 +7,18 @@ struct DashboardView: View {
     @State private var confirmRestore = false
     @State private var showDetails = false
     @State private var showAdvanced = false
+    @State private var tab = 0
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             main.tabItem { Label(t("Main", "Главное"), systemImage: "house") }
+                .tag(0)
             DiagnosticsView(coordinator: coordinator)
                 .tabItem { Label(t("Diagnostics", "Диагностика"), systemImage: "waveform.path.ecg") }
+                .tag(1)
             BackupView(coordinator: coordinator)
                 .tabItem { Label(t("Backups", "Копии"), systemImage: "archivebox") }
+                .tag(2)
         }
         .padding(16)
         .confirmationDialog(t("Apply the patch?", "Применить патч?"),
@@ -57,6 +61,7 @@ struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 hero
+                if !coordinator.environment.isEmpty { environmentCard }
                 serviceRow
                 details
             }
@@ -115,6 +120,28 @@ struct DashboardView: View {
             Button(t("Check again", "Проверить снова")) { Task { await coordinator.refresh() } }
                 .buttonStyle(.bordered).controlSize(.large)
         }
+    }
+
+    private var environmentCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(t("Needs attention", "Нужно внимание")).font(.callout.weight(.semibold))
+                Spacer()
+                Button(t("More", "Подробнее")) { tab = 1 }
+                    .buttonStyle(.link)
+            }
+            ForEach(coordinator.environment) { issue in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(issue.message).font(.callout)
+                    Text(issue.advice).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.35), lineWidth: 1))
     }
 
     private var serviceRow: some View {

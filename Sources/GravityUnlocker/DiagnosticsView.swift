@@ -6,6 +6,31 @@ struct DiagnosticsView: View {
 
     var body: some View {
         Form {
+            Section(t("Environment", "Окружение")) {
+                if coordinator.environment.isEmpty {
+                    Label(t("No problems found on this Mac.", "Проблем на этом Mac не найдено."),
+                          systemImage: "checkmark.circle")
+                        .foregroundStyle(.green)
+                } else {
+                    ForEach(coordinator.environment) { issue in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(issue.message).font(.callout)
+                            Text(issue.advice).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                HStack {
+                    Button(t("Save problem report…", "Сохранить отчёт о проблеме…")) {
+                        coordinator.saveProblemReport()
+                    }
+                    Button(t("Export diagnostics…", "Экспортировать диагностику…")) {
+                        coordinator.exportReport()
+                    }
+                }
+                Text(t("The report contains versions, states and the operation log — no tokens, no account data, no file contents.",
+                       "Отчёт содержит версии, состояния и журнал операций — без токенов, данных аккаунта и содержимого файлов."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section(t("Service availability", "Доступность сервиса")) {
                 HStack {
                     Text(coordinator.serviceLabel(coordinator.serviceState)).font(.headline)
