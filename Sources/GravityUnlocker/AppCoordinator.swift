@@ -4,6 +4,16 @@ import Observation
 import OSLog
 import ServiceManagement
 
+/// Whether the local patch is active, kept separate from the profile machinery
+/// so the interface can say it in one line.
+enum PatchStatus: Sendable {
+    case notApplied
+    case applied
+    case partiallyApplied
+    case foreignModification
+    case unavailable
+}
+
 struct OperationEntry: Codable, Identifiable {
     var id = UUID()
     var date = Date()
@@ -59,6 +69,51 @@ final class AppCoordinator {
         if selected == nil { return .notInstalled }
         if updateDetected { return .updateDetected }
         return status?.state ?? .original
+    }
+
+    var patchStatus: PatchStatus {
+        guard let status else { return .unavailable }
+        switch status.state {
+        case .modified: return .applied
+        case .partiallyModified: return .partiallyApplied
+        case .integrityMismatch, .restoreRequired, .signatureError: return .foreignModification
+        case .notInstalled: return .unavailable
+        default: return .notApplied
+        }
+    }
+
+    var patchSummary: String {
+        switch patchStatus {
+        case .notApplied: return t("Patch not applied", "Патч не применён")
+        case .applied: return t("Patch applied", "Патч применён")
+        case .partiallyApplied: return t("Patch applied partially", "Патч применён частично")
+        case .foreignModification: return t("Client modified outside this profile", "Клиент изменён вне этого профиля")
+        case .unavailable: return t("Nothing selected", "Ничего не выбрано")
+        }
+    }
+
+    var patchDetail: String {
+        switch patchStatus {
+        case .notApplied:
+            if let candidate = profile.profile, profile.state == .available {
+                return t("Ready: profile \(candidate.id) matches this build.",
+                         "Готово: профиль \(candidate.id) подходит к этой сборке.")
+            }
+            return t("The client is original. No profile matches this build yet.",
+                     "Клиент оригинальный. Профиля под эту сборку пока нет.")
+        case .applied:
+            let identifier = profile.profile?.id ?? "—"
+            return t("Profile \(identifier) is active; the bundle is signed locally.",
+                     "Активен профиль \(identifier); пакет подписан локально.")
+        case .partiallyApplied:
+            return t("Some files match the profile and some do not. Restore the original first.",
+                     "Часть файлов совпала с профилем, часть нет. Сначала восстановите оригинал.")
+        case .foreignModification:
+            return t("The bundle differs from what any loaded profile expects. Restore the original.",
+                     "Пакет не совпадает ни с одним загруженным профилем. Восстановите оригинал.")
+        case .unavailable:
+            return t("Choose an Antigravity application.", "Выберите приложение Antigravity.")
+        }
     }
 
     var serviceState: AvailabilityState { regional?.availability ?? .unknown }

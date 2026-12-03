@@ -68,6 +68,22 @@ struct DashboardView: View {
 
     private var overview: some View {
         Form {
+            Section {
+                HStack(spacing: 12) {
+                    Image(systemName: patchIcon)
+                        .font(.title2)
+                        .foregroundStyle(patchColor)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(coordinator.patchSummary).font(.headline)
+                        Text(coordinator.patchDetail).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if coordinator.profile.state == .available {
+                        Button(t("Apply patch", "Применить патч")) { Task { await coordinator.prepareApply() } }
+                            .disabled(coordinator.busy)
+                    }
+                }
+            }
             Section(t("Installation", "Установка")) {
                 if !coordinator.apps.isEmpty {
                     Picker(t("Antigravity", "Antigravity"), selection: Binding(
@@ -91,6 +107,7 @@ struct DashboardView: View {
                                } ?? "—")
             }
             Section(t("Local components", "Локальные компоненты")) {
+                LabeledContent(t("Patch", "Патч"), value: coordinator.patchSummary)
                 LabeledContent(t("State", "Состояние"), value: coordinator.label(coordinator.state))
                 LabeledContent(t("Compatibility profile", "Профиль совместимости"), value: profileSummary)
                 LabeledContent(t("Profile state", "Состояние профиля"), value: profileStateLabel)
@@ -170,6 +187,22 @@ struct DashboardView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var patchIcon: String {
+        switch coordinator.patchStatus {
+        case .applied: "checkmark.seal.fill"
+        case .partiallyApplied, .foreignModification: "exclamationmark.triangle.fill"
+        case .notApplied, .unavailable: "circle.dashed"
+        }
+    }
+
+    private var patchColor: Color {
+        switch coordinator.patchStatus {
+        case .applied: .green
+        case .partiallyApplied, .foreignModification: .orange
+        case .notApplied, .unavailable: .secondary
+        }
     }
 
     private var canDerive: Bool {
