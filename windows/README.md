@@ -25,7 +25,7 @@
 
 Собирает `dist/GravityUnlocker-Windows/` и архив `dist/GravityUnlocker-Windows.zip`:
 `gravity.exe`, `gravity-arm64.exe`, каталог `Profiles`, три `.bat`-файла
-(обычный запуск, запуск от администратора, диагностика) и `ПРОЧТИ-МЕНЯ.txt`.
+(`start-panel.bat`, `start-panel-admin.bat`, `diagnostics.bat`) и `READ-ME.txt`.
 Архив можно переносить на ноутбук и распаковывать как есть.
 
 ## Новый патч под конкретную сборку
