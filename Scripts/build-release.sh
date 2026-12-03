@@ -40,6 +40,10 @@ done
 # administrator can inspect or point `--profiles` at.
 cp -R ".build/arm64-apple-macosx/release/GravityUnlocker_GravityCore.bundle" "$contents/Resources/"
 cp -R Sources/GravityCore/Resources/Profiles "$contents/Resources/Profiles"
+if [[ ! -d "$contents/Resources/GravityUnlocker_GravityCore.bundle/Profiles" ]]; then
+    echo "The SwiftPM resource bundle is missing from the app; refusing to build." >&2
+    exit 1
+fi
 count="$(find "$contents/Resources/Profiles" -name '*.json' | wc -l | tr -d ' ')"
 if [[ "$count" == "0" ]]; then
     echo "The compatibility catalogue is empty; refusing to build a release." >&2

@@ -56,14 +56,50 @@ public struct ProfileCatalog: Sendable {
             directories.append(support)
         }
         // The SwiftPM resource bundle, used by tests and by `swift run`.
-        if let bundled = Bundle.module.url(forResource: "Profiles", withExtension: nil) {
+        if let bundled = resourceBundleProfiles() {
             directories.append(bundled)
         }
         return directories
     }
 
     public static func bundledDirectory() -> URL? {
-        Bundle.module.url(forResource: "Profiles", withExtension: nil)
+        resourceBundleProfiles()
+    }
+
+    /// Finds the SwiftPM resource bundle without the generated `Bundle.module`
+    /// accessor, which calls `fatalError` when the bundle is not where it expects
+    /// it — for instance when the application runs straight from a disk image.
+    /// A missing catalogue must degrade to "no profiles", never crash.
+    private final class BundleToken {}
+
+    private static func resourceBundleProfiles() -> URL? {
+        let name = "GravityUnlocker_GravityCore.bundle"
+        var starts: [URL] = [Bundle.main.bundleURL, Bundle(for: BundleToken.self).bundleURL]
+        if let resources = Bundle.main.resourceURL { starts.append(resources) }
+        if let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() {
+            starts.append(executable.deletingLastPathComponent())
+        }
+        var seen: Set<String> = []
+        for start in starts {
+            var current: URL? = start
+            for _ in 0..<7 {
+                guard let base = current else { break }
+                if seen.insert(base.path).inserted {
+                    for candidate in [base.appending(path: name),
+                                      base.appending(path: "Resources/\(name)")] {
+                        let profiles = candidate.appending(path: "Profiles")
+                        if FileManager.default.fileExists(atPath: profiles.path) { return profiles }
+                        if FileManager.default.fileExists(atPath: candidate.path),
+                           let bundle = Bundle(url: candidate),
+                           let url = bundle.url(forResource: "Profiles", withExtension: nil) {
+                            return url
+                        }
+                    }
+                }
+                current = base.deletingLastPathComponent()
+            }
+        }
+        return nil
     }
 
     public static func load(directories: [URL]? = nil) -> ProfileCatalog {
