@@ -98,12 +98,16 @@ cp "$dist/Установить Gravity Unlocker.command" "$folder/"
 chmod 0755 "$folder/Установить Gravity Unlocker.command"
 cp "КАК-УСТАНОВИТЬ.md" "$folder/"
 chmod 0644 "$folder/КАК-УСТАНОВИТЬ.md"
-rm -f "$dist/GravityUnlocker-$version-macOS.zip"
+rm -f "$dist/GravityUnlocker-$version-macOS.zip" "$dist/GravityUnlocker-$version-macOS.tar.gz"
 ditto -c -k --sequesterRsrc --keepParent "$folder" "$dist/GravityUnlocker-$version-macOS.zip"
+# tar keeps the executables' permission bits and the bundle layout; it is the
+# format that survives every mail client and chat without question.
+( cd "$stage/package" && tar -czf "$dist/GravityUnlocker-$version-macOS.tar.gz" "GravityUnlocker-$version" )
 
 (
     cd "$dist"
-    shasum -a 256 "GravityUnlocker-$version.dmg" "GravityUnlocker-$version-macOS.zip" gravity > SHA256SUMS
+    shasum -a 256 "GravityUnlocker-$version.dmg" "GravityUnlocker-$version-macOS.zip" \
+        "GravityUnlocker-$version-macOS.tar.gz" gravity > SHA256SUMS
 )
 cat "$notes"
 echo
