@@ -41,6 +41,7 @@ struct DiagnosticsView: View {
                        "Отчёт содержит версии, состояния и журнал операций — без токенов, данных аккаунта и содержимого файлов."))
                     .font(.caption).foregroundStyle(.secondary)
             }
+            PermissionsSection(coordinator: coordinator)
             Section(t("Service availability", "Доступность сервиса")) {
                 HStack {
                     Text(coordinator.serviceLabel(coordinator.serviceState)).font(.headline)

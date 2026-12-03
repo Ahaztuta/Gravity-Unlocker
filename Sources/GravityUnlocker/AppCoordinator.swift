@@ -59,6 +59,12 @@ final class AppCoordinator {
     private(set) var lastOperation: OperationEntry?
     private(set) var busy = false
     private(set) var loginStatus: SMAppService.Status = .notRegistered
+    /// Latest readiness report. The passive one is refreshed with the status;
+    /// the deep one (which makes macOS show its consent dialog) runs only when
+    /// the user asks to patch or presses "Check permissions".
+    private(set) var preflight: PreflightReport?
+    private(set) var permissions: [PermissionStatus] = []
+    private(set) var selfTest: SelfTestReport?
 
     var notice: String?
     var pendingPlan: ApplyPlan?
@@ -197,6 +203,11 @@ final class AppCoordinator {
         status = nil
         backups = []
         updateDetected = false
+        // A permission answer or a self-test result belongs to one bundle; it
+        // must not be shown next to a different installation.
+        preflight = nil
+        permissions = []
+        selfTest = nil
         await refresh()
     }
 
@@ -262,7 +273,8 @@ final class AppCoordinator {
                 let logs = app.map(LogMonitor.roots(for:)) ?? LogMonitor.roots
                 let errors = LogMonitor.recent(roots: logs)
                 let events = LogMonitor.availabilityEvents(roots: logs)
-                return (apps, app, status, backups, fingerprint, errors, events, loadedCatalog)
+                let preflight = Preflight.run(app: app, catalog: loadedCatalog, store: store, deep: false)
+                return (apps, app, status, backups, fingerprint, errors, events, loadedCatalog, preflight)
             }.value
             let identity = result.1?.url
             let changed = fingerprintURL == identity && fingerprint != nil && fingerprint != result.4
@@ -277,7 +289,13 @@ final class AppCoordinator {
             errors = result.5
             catalog = result.7
             profile = result.2?.profile ?? .empty
-            environment = EnvironmentCheck.run(app: result.1, catalog: result.7, store: store)
+            preflight = result.8
+            environment = preflight?.checks.filter {
+                $0.status == .failure && $0.id != "profile" && $0.id != "processes"
+            }.map { check in
+                EnvironmentIssue(kind: issueKind(for: check), message: check.detail,
+                                 advice: check.remedy ?? "")
+            } ?? []
             if let app = result.1 {
                 regional = RegionalDiagnostics.report(app: app, assessment: profile, errors: result.5,
                                                       network: network, previousFingerprint: networkFingerprint,
@@ -350,12 +368,81 @@ final class AppCoordinator {
         return result
     }
 
-    /// Builds the dry-run plan and asks for confirmation. Nothing is written here.
+    /// Runs the deep readiness check, then builds the dry-run plan and asks for
+    /// confirmation. Nothing is written to Antigravity here.
+    ///
+    /// The deep check opens the target bundle for writing without writing a
+    /// byte. That is exactly the operation macOS guards, so its App Management
+    /// prompt appears now — in context — instead of surfacing later as a silent
+    /// "Operation not permitted" after the user already confirmed.
     func prepareApply() async {
         guard let app = selected else { return }
+        let catalog = self.catalog
+        let store = self.store
+        let report = await Task.detached {
+            Preflight.run(app: app, catalog: catalog, store: store, deep: true)
+        }.value
+        preflight = report
+        permissions = report.permissions
+        if let denied = report.deniedPermission {
+            notice = [denied.detail, denied.remedy].compactMap { $0 }.joined(separator: "\n\n")
+            _ = openSettings(for: Preflight.action(for: denied.kind))
+            return
+        }
+        if let blocked = report.blocking.first {
+            notice = [blocked.detail, blocked.remedy].compactMap { $0 }.joined(separator: "\n\n")
+            return
+        }
         let transaction = PatchTransaction(catalog: catalog, store: store, log: audit)
         await perform("apply-plan") {
             pendingPlan = try transaction.plan(app)
+        }
+    }
+
+    /// Runs the probe on request, so a user who denied the system dialog once has
+    /// a way to see the result and be taken back to the switch.
+    func checkPermissions() async {
+        guard let app = selected else { return }
+        let catalog = self.catalog
+        let store = self.store
+        let report = await Task.detached {
+            Preflight.run(app: app, catalog: catalog, store: store, deep: true)
+        }.value
+        preflight = report
+        permissions = report.permissions
+        if let denied = report.deniedPermission {
+            notice = [denied.detail, denied.remedy].compactMap { $0 }.joined(separator: "\n\n")
+        } else {
+            notice = t("macOS allows Gravity Unlocker to modify the selected bundle.",
+                       "macOS разрешает Gravity Unlocker изменять выбранный пакет.")
+        }
+    }
+
+    /// Runs the engine end to end against throwaway files. Nothing real is touched.
+    func runSelfTest() async {
+        let report = await SelfTest.run()
+        selfTest = report
+        notice = report.message
+    }
+
+    private func issueKind(for check: PreflightCheck) -> EnvironmentIssue.Kind {
+        if check.id.hasPrefix("environment.") {
+            return EnvironmentIssue.Kind(rawValue: String(check.id.dropFirst("environment.".count))) ?? .permissions
+        }
+        switch check.id {
+        case "profile", "signature": return .client
+        case "processes": return .client
+        default: return .permissions
+        }
+    }
+
+    @discardableResult
+    func openSettings(for action: PreflightAction) -> Bool {
+        switch action {
+        case .openAppManagement: return SettingsOpener.openAppManagement()
+        case .openFilesAndFolders: return SettingsOpener.openFilesAndFolders()
+        case .openFullDiskAccess: return SettingsOpener.openFullDiskAccess()
+        default: return false
         }
     }
 
@@ -532,7 +619,7 @@ final class AppCoordinator {
             try await action()
             succeeded = true
         } catch {
-            if record { notice = UserFacingError.describe(error) }
+            if record { notice = UserFacingError.describe(error, path: selected?.url) }
             audit.write(.error, "operation.\(operation)", error.localizedDescription)
             if UserFacingError.isPermissionFailure(error) {
                 // Take the user straight to the switch they have to flip.

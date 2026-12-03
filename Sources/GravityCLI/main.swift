@@ -21,6 +21,8 @@ enum ExitCode: Int32 {
     case busy = 9
     /// The service could not be confirmed available (only with `--require-available`).
     case notConfirmed = 10
+    /// macOS withheld a permission the operation needs; the message names the switch.
+    case permissionRequired = 11
 }
 
 @main
@@ -48,28 +50,34 @@ struct GravityCLI {
         let message: String
     }
 
-    private static let usage = """
-    Gravity Unlocker 1.0.5
+    private static var usage: String {
+        """
+        Gravity Unlocker \(GravityVersion.current)
 
-    USAGE
-      gravity scan        [--app PATH] [--json]
-      gravity status      [--app PATH] [--backups DIR] [--profiles DIR] [--json]
-      gravity profiles    [--profiles DIR] [--json]
-      gravity profile inspect ID [--profiles DIR] [--json]
-      gravity apply       [--app PATH] [--dry-run] [--yes] [--json]
-                          [--profiles DIR] [--backups DIR] [--no-relaunch]
-      gravity verify      (BACKUP_ID | --app PATH) [--backups DIR] [--profiles DIR] [--json]
-      gravity watch       [--app PATH] [--auto-apply] [--json]
-      gravity diagnose    [--json] [--external-ip] [--require-available]
-      gravity backup      [--app PATH] [--backups DIR]
-      gravity restore ID  [--app PATH] [--backups DIR] --yes
-      gravity logs        [--json]
+        USAGE
+          gravity version     [--json]
+          gravity scan        [--app PATH] [--json]
+          gravity status      [--app PATH] [--backups DIR] [--profiles DIR] [--json]
+          gravity profiles    [--profiles DIR] [--json]
+          gravity profile inspect ID [--profiles DIR] [--json]
+          gravity preflight   [--app PATH] [--passive] [--json]
+          gravity selftest    [--json] [--keep]
+          gravity apply       [--app PATH] [--dry-run] [--yes] [--json]
+                              [--profiles DIR] [--backups DIR] [--no-relaunch]
+          gravity verify      (BACKUP_ID | --app PATH) [--backups DIR] [--profiles DIR] [--json]
+          gravity watch       [--app PATH] [--auto-apply] [--json]
+          gravity diagnose    [--json] [--external-ip] [--require-available]
+          gravity backup      [--app PATH] [--backups DIR]
+          gravity restore ID  [--app PATH] [--backups DIR] --yes
+          gravity logs        [--json]
 
-    EXIT CODES
-      0 ok   1 failure   2 usage   3 not found   4 unsupported version
-      5 integrity mismatch   6 signature failure   7 region blocked
-      8 operation failed   9 busy   10 service not confirmed available
-    """
+        EXIT CODES
+          0 ok   1 failure   2 usage   3 not found   4 unsupported version
+          5 integrity mismatch   6 signature failure   7 region blocked
+          8 operation failed   9 busy   10 service not confirmed available
+          11 permission required
+        """
+    }
 
     // MARK: - Argument parsing
 
@@ -81,6 +89,9 @@ struct GravityCLI {
     }
 
     private static let valueOptions: [String: Set<String>] = [
+        "version": [],
+        "preflight": ["--app", "--backups", "--profiles"],
+        "selftest": [],
         "scan": ["--app"],
         "status": ["--app", "--backups", "--profiles"],
         "profiles": ["--profiles"],
@@ -96,7 +107,7 @@ struct GravityCLI {
 
     private static let booleanOptions: Set<String> = [
         "--json", "--dry-run", "--yes", "--external-ip", "--require-available",
-        "--auto-apply", "--no-relaunch", "--smoke", "--help"
+        "--auto-apply", "--no-relaunch", "--smoke", "--help", "--passive", "--keep"
     ]
 
     private static func parse(_ arguments: [String]) throws -> Arguments {
@@ -157,6 +168,31 @@ struct GravityCLI {
         let explicit = parsed.values["--app"].map { URL(fileURLWithPath: $0) }
 
         switch parsed.command {
+        case "version":
+            if parsed.flags.contains("--json") {
+                try output(["version": GravityVersion.current, "build": GravityVersion.build])
+            } else {
+                print("Gravity Unlocker \(GravityVersion.current) (\(GravityVersion.build))")
+            }
+            return .ok
+        case "selftest":
+            let keep = parsed.flags.contains("--keep")
+            let report = await SelfTest.run(
+                failAfterCommit: ProcessInfo.processInfo.environment["GRAVITY_SELFTEST_FAIL_AFTER_COMMIT"] == "1",
+                keepWorkspace: keep)
+            if parsed.flags.contains("--json") {
+                try output(report)
+            } else {
+                for step in report.steps {
+                    let mark = step.status == .passed ? "ok  " : "FAIL"
+                    print("[\(mark)] \(step.title) — \(step.detail) (\(step.milliseconds) ms)")
+                }
+                print(report.message)
+                if keep { print("Рабочая папка: \(report.workspace)") }
+            }
+            return report.passed ? .ok : .operationFailed
+        case "preflight":
+            return try preflight(parsed, store: store, catalog: catalog, explicit: explicit)
         case "scan":
             let apps = try explicit.map { [try AppDiscovery.inspect($0)] } ?? AppDiscovery.scan()
             try output(ScanReport(installations: apps))
@@ -268,6 +304,10 @@ struct GravityCLI {
         // A non-interactive session usually cannot start a GUI app, so the smoke
         // test is opt-in from the command line and on by default in the app.
         configuration.smokeTest = parsed.flags.contains("--smoke") ? .bestEffort : .off
+        if !dryRun {
+            let report = Preflight.run(app: app, catalog: catalog, store: store, deep: true)
+            if let blocked = blockedExit(report, app: app, catalog: catalog) { throw blocked }
+        }
         let transaction = PatchTransaction(catalog: catalog, store: store, configuration: configuration,
                                            log: AuditLog())
         if dryRun {
@@ -301,10 +341,10 @@ struct GravityCLI {
             throw CLIExit(code: .failure, message: "Could not start the file system watcher.")
         }
         var previous = ClientFingerprint.read(app)
-        var transaction = PatchTransaction(catalog: catalog, store: store,
-                                           configuration: .production, log: AuditLog())
-        if parsed.flags.contains("--no-relaunch") { transaction = PatchTransaction(catalog: catalog, store: store,
-                                                                                  configuration: .production, log: AuditLog()) }
+        var configuration = TransactionConfiguration.production
+        if parsed.flags.contains("--no-relaunch") { configuration.relaunch = false }
+        let transaction = PatchTransaction(catalog: catalog, store: store,
+                                           configuration: configuration, log: AuditLog())
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -345,9 +385,10 @@ struct GravityCLI {
                                                 network: network)
         let store = BackupManager()
         let environment = EnvironmentCheck.run(app: app, catalog: catalog, store: store)
+        let preflight = Preflight.run(app: app, catalog: catalog, store: store, deep: false)
         let payload = DiagnosisPayload(network: network, regional: report, externalIP: ip,
                                        installations: apps.map { "\($0.name) \($0.version) (\($0.build))" },
-                                       environment: environment)
+                                       environment: environment, preflight: preflight)
         if parsed.flags.contains("--json") {
             try output(payload)
         } else {
@@ -358,6 +399,62 @@ struct GravityCLI {
             if !report.serviceConfirmed { return .notConfirmed }
         }
         return .ok
+    }
+
+    // MARK: - Preflight
+
+    private static func preflight(_ parsed: Arguments, store: BackupManager,
+                                  catalog: ProfileCatalog, explicit: URL?) throws -> ExitCode {
+        let app = try? installation(explicit)
+        let report = Preflight.run(app: app, catalog: catalog, store: store,
+                                   deep: !parsed.flags.contains("--passive"))
+        if parsed.flags.contains("--json") {
+            try output(report)
+        } else {
+            for check in report.checks {
+                let mark = switch check.status {
+                case .passed: "ok  "
+                case .warning: "warn"
+                case .failure: "FAIL"
+                }
+                print("[\(mark)] \(check.title): \(check.detail)")
+                if let remedy = check.remedy, check.status != .passed { print("       → \(remedy)") }
+            }
+            print(report.summary)
+        }
+        guard let app else { return .notFound }
+        if let blocked = blockedExit(report, app: app, catalog: catalog) { throw blocked }
+        return report.isReady ? .ok : .operationFailed
+    }
+
+    /// Maps a failed preflight onto the stable exit codes automation already
+    /// relies on. A missing profile stays `4`, a broken signature stays `6`.
+    private static func blockedExit(_ report: PreflightReport, app: Installation,
+                                    catalog: ProfileCatalog) -> CLIExit? {
+        guard !report.isReady else { return nil }
+        if let denied = report.deniedPermission {
+            let remedy = denied.remedy ?? Permissions.remedy(for: denied.kind)
+            return CLIExit(code: .permissionRequired,
+                           message: "\(denied.detail)\n\(remedy)")
+        }
+        if let profile = report.blocking.first(where: { $0.id == "profile" }) {
+            let state = ProfileResolver.assess(app, catalog: catalog).state
+            switch state {
+            case .partial, .integrityMismatch:
+                return CLIExit(code: .integrity, message: "\(profile.detail)\n\(profile.remedy ?? "")")
+            case .noProfile:
+                return CLIExit(code: .unsupported, message: "\(profile.detail)\n\(profile.remedy ?? "")")
+            case .available, .applied:
+                break
+            }
+        }
+        if report.blocking.contains(where: { $0.id == "signature" }) {
+            let signature = SignatureManager.verify(app.url)
+            return CLIExit(code: .signature, message: "Подпись недействительна: \(signature.detail)")
+        }
+        let first = report.blocking[0]
+        return CLIExit(code: .operationFailed,
+                       message: [first.detail, first.remedy].compactMap { $0 }.joined(separator: "\n"))
     }
 
     // MARK: - Helpers
@@ -496,6 +593,7 @@ struct GravityCLI {
         let externalIP: IPInformation?
         let installations: [String]
         let environment: [EnvironmentIssue]
+        let preflight: PreflightReport
         let routeScope = "Probes use Gravity Unlocker's own route. Reachability does not verify account access or app-specific VPN rules."
     }
 

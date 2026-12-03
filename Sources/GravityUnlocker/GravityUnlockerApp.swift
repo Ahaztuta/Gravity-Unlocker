@@ -1,3 +1,4 @@
+import Foundation
 import GravityCore
 import SwiftUI
 
@@ -5,6 +6,22 @@ import SwiftUI
 struct GravityUnlockerApp: App {
     @State private var coordinator = AppCoordinator()
     @Environment(\.openWindow) private var openWindow
+
+    /// `GravityUnlocker --self-check` proves the installed bundle can find its
+    /// resources and start, then exits. It is what the QA script and CI run
+    /// before anyone is asked to trust a disk image.
+    init() {
+        guard CommandLine.arguments.contains("--self-check") else { return }
+        let report = LaunchCheck.run()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        if let data = try? encoder.encode(report) {
+            FileHandle.standardOutput.write(data)
+            FileHandle.standardOutput.write(Data("\n".utf8))
+        }
+        Foundation.exit(report.passed ? 0 : 1)
+    }
 
     var body: some Scene {
         Window("Gravity Unlocker", id: "main") {

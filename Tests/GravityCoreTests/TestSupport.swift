@@ -14,65 +14,34 @@ final class TemporaryDirectory {
     deinit { try? FileManager.default.removeItem(at: url) }
 }
 
-/// Builds the same synthetic bundle the shipped profile describes.
-///
-/// The bytes are fixed so the SHA-256 values in
-/// `Resources/Profiles/synthetic-desktop-demo.json` are reproducible; the test
-/// that compares them is what keeps the profile and the fixture in step.
+/// The fixture itself lives in GravityCore so `gravity selftest`, the Swift
+/// tests and the QA script all exercise exactly the same bytes.
 enum SyntheticFixture {
-    static let languageServer = "#!/bin/sh\n"
-        + "# synthetic language-server stand-in for the Gravity Unlocker profile tests\n"
-        + "gate=ineligible\n"
-        + "proxy=https_proxy\n"
-        + "echo \"$gate $proxy\"\n"
-
-    static let languageServerSHA256 = "461eb39c1a58cea3a79b1dcecd5df958e9088529627e130f2240c4dff2bad614"
-    static let languageServerPatchedSHA256 = "8f2123902636471cd10476f5d66f48abe71dca6c9b12d48fc3506074a1d06521"
-
-    static let extraFile = "{\"isEligible\":false,\"note\":\"synthetic fixture\"}\n"
+    static let languageServer = SyntheticBundle.languageServer
+    static let languageServerSHA256 = SyntheticBundle.languageServerSHA256
+    static let languageServerPatchedSHA256 = SyntheticBundle.languageServerPatchedSHA256
+    static let extraFile = SyntheticBundle.extraFile
 
     @discardableResult
     static func makeApp(in root: URL, name: String = "Fixture",
                         identifier: String = "com.google.antigravity",
                         version: String = "0.0.1", build: String = "1",
                         includeExtraFile: Bool = false) throws -> URL {
-        let app = root.appending(path: "\(name).app", directoryHint: .isDirectory)
-        let contents = app.appending(path: "Contents", directoryHint: .isDirectory)
-        let macOS = contents.appending(path: "MacOS", directoryHint: .isDirectory)
-        let bin = contents.appending(path: "Resources/bin", directoryHint: .isDirectory)
-        for directory in [macOS, bin] {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        }
-        let metadata: [String: Any] = [
-            "CFBundleIdentifier": identifier,
-            "CFBundleExecutable": "fixture",
-            "CFBundleShortVersionString": version,
-            "CFBundleVersion": build,
-            "CFBundleName": name
-        ]
-        let plist = try PropertyListSerialization.data(fromPropertyList: metadata, format: .xml, options: 0)
-        try plist.write(to: contents.appending(path: "Info.plist"))
-        try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"),
-                                         to: macOS.appending(path: "fixture"))
-        try write(Data(languageServer.utf8), to: bin.appending(path: "language_server"))
-        if includeExtraFile {
-            try write(Data(extraFile.utf8), to: contents.appending(path: "Resources/app.js"))
-        }
-        return app
+        try SyntheticBundle.makeApp(in: root, name: name, identifier: identifier,
+                                    version: version, build: build,
+                                    includeExtraFile: includeExtraFile)
     }
 
     static func write(_ data: Data, to url: URL) throws {
-        try data.write(to: url)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        try SyntheticBundle.write(data, to: url)
     }
 
     static func sha256(_ url: URL) throws -> String {
-        try FileIntegrity.sha256(url)
+        try SyntheticBundle.sha256(url)
     }
 
     static func patchedLanguageServer() -> String {
-        languageServer.replacingOccurrences(of: "ineligible", with: "inexigible")
-            .replacingOccurrences(of: "https_proxy", with: "AG_LS_PROXY")
+        SyntheticBundle.patchedLanguageServer()
     }
 }
 

@@ -104,7 +104,26 @@ chmod 0755 "$folder/Установить Gravity Unlocker.command"
 cp "КАК-УСТАНОВИТЬ.md" "$folder/"
 chmod 0644 "$folder/КАК-УСТАНОВИТЬ.md"
 rm -f "$dist/GravityUnlocker-$version-macOS.zip" "$dist/GravityUnlocker-$version-macOS.tar.gz"
-ditto -c -k --sequesterRsrc --keepParent "$folder" "$dist/GravityUnlocker-$version-macOS.zip"
+# `ditto -c -k` writes raw non-UTF-8 names and a __MACOSX sidecar, which turns
+# the Russian file names into mojibake in every non-Apple unarchiver. Python's
+# zipfile sets the UTF-8 flag and keeps the executable bit on the installer.
+python3 - "$folder" "$dist/GravityUnlocker-$version-macOS.zip" <<'PY'
+import os, stat, sys, zipfile
+
+source, destination = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
+    for root, directories, files in os.walk(source):
+        directories.sort()
+        for name in sorted(files):
+            path = os.path.join(root, name)
+            relative = os.path.relpath(path, os.path.dirname(source))
+            info = zipfile.ZipInfo.from_file(path, relative)
+            mode = os.stat(path).st_mode & 0xFFFF
+            info.external_attr = mode << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            with open(path, "rb") as handle:
+                archive.writestr(info, handle.read())
+PY
 # tar keeps the executables' permission bits and the bundle layout; it is the
 # format that survives every mail client and chat without question.
 ( cd "$stage/package" && tar -czf "$dist/GravityUnlocker-$version-macOS.tar.gz" "GravityUnlocker-$version" )

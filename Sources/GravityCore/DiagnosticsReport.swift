@@ -87,11 +87,14 @@ public enum EnvironmentCheck {
                            fileManager: FileManager = .default) -> [EnvironmentIssue] {
         var issues: [EnvironmentIssue] = []
 
-        if ProfileCatalog.bundledDirectory() == nil {
+        // What matters is the catalogue this process actually loaded, not one
+        // hard-coded location: the standalone CLI ships `Profiles/` next to the
+        // executable and has no SwiftPM resource bundle at all.
+        if catalog.profiles.isEmpty && catalog.rejected.isEmpty {
             issues.append(EnvironmentIssue(
                 kind: .resources,
-                message: "Встроенный каталог патчей не найден.",
-                advice: "Переустановите приложение из свежего архива: в пакете отсутствует каталог Profiles."))
+                message: "Ни один профиль совместимости не загружен.",
+                advice: "Переустановите приложение из свежего архива или укажите папку с профилями в настройках."))
         }
 
         let rejected = catalog.rejected.count
