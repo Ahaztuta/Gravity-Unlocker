@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravity Unlocker</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73;
+    --line: rgba(0,0,0,.08); --accent: #0a84ff; --green: #34c759;
+    --orange: #ff9f0a; --red: #ff3b30; --shadow: 0 10px 30px rgba(0,0,0,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1c1c1e; --card:#2c2c2e; --text:#f5f5f7; --muted:#a1a1a6;
+            --line: rgba(255,255,255,.10); --shadow: 0 10px 30px rgba(0,0,0,.35); }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font: 15px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif;
+         display:flex; justify-content:center; padding:40px 20px; }
+  .wrap { width:100%; max-width:720px; display:flex; flex-direction:column; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:20px;
+          box-shadow:var(--shadow); padding:22px; }
+  .hero { display:flex; gap:18px; align-items:flex-start; }
+  .icon { width:62px; height:62px; border-radius:50%; display:grid; place-items:center;
+          font-size:28px; background:rgba(10,132,255,.12); color:var(--accent); }
+  h1 { margin:0 0 4px; font-size:24px; font-weight:650; letter-spacing:-.02em; }
+  .sub { color:var(--muted); }
+  .pill { margin-left:auto; display:inline-flex; gap:6px; align-items:center;
+          padding:5px 10px; border-radius:999px; font-size:12px; font-weight:600;
+          background:rgba(10,132,255,.12); color:var(--accent); white-space:nowrap; }
+  .dot { width:7px; height:7px; border-radius:50%; background:currentColor; }
+  .actions { display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; }
+  button { font:inherit; border-radius:999px; padding:11px 20px; border:1px solid var(--line);
+           background:transparent; color:var(--text); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:transparent; color:#fff; }
+  button:disabled { opacity:.45; cursor:default; }
+  details { border-radius:14px; border:1px solid var(--line); padding:12px 16px; }
+  summary { cursor:pointer; font-weight:600; }
+  .row { display:flex; justify-content:space-between; gap:12px; padding:6px 0;
+         border-top:1px solid var(--line); }
+  .row:first-of-type { border-top:0; }
+  .row span:first-child { color:var(--muted); }
+  .row span:last-child { text-align:right; font-variant-numeric: tabular-nums; }
+  .ok { color:var(--green); } .warn { color:var(--orange); } .bad { color:var(--red); }
+  pre { white-space:pre-wrap; word-break:break-word; font-size:12px; color:var(--muted);
+        margin:10px 0 0; }
+  .empty { color:var(--muted); }
+  .service { display:flex; gap:12px; align-items:center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="hero">
+    <div class="hero">
+      <div class="icon" id="hero-icon">🛡</div>
+      <div>
+        <h1 id="hero-title">Загрузка…</h1>
+        <div class="sub" id="hero-sub">Проверяем установку Antigravity.</div>
+      </div>
+      <div class="pill" id="hero-pill"><span class="dot"></span><span id="pill-text">…</span></div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="primary" disabled>Проверить</button>
+      <button id="restore" hidden>Вернуть оригинал</button>
+      <button id="refresh">Обновить</button>
+    </div>
+  </div>
+
+  <div class="card" id="list" hidden>
+    <div class="row"><span>Установка</span><span id="root"></span></div>
+    <div class="row"><span>Версия</span><span id="version"></span></div>
+    <div class="row"><span>Подпись</span><span id="signature"></span></div>
+    <div class="row"><span>Файлы</span><span id="files"></span></div>
+  </div>
+
+  <details class="card">
+    <summary>Подробности</summary>
+    <div class="row"><span>Профиль</span><span id="profile">—</span></div>
+    <div class="row"><span>Состояние</span><span id="state">—</span></div>
+    <div class="row"><span>Копии</span><span id="backups">—</span></div>
+    <pre id="log"></pre>
+  </details>
+
+  <div class="card service">
+    <div class="icon" style="width:40px;height:40px;font-size:18px">🌐</div>
+    <div>
+      <div><b>Сервис не проверен</b></div>
+      <div class="sub" style="font-size:13px">Доступность Google подтверждается только запросом из Antigravity.</div>
+    </div>
+  </div>
+
+  <div class="sub" style="text-align:center;font-size:12px">Gravity Unlocker {{VERSION}} для Windows</div>
+</div>
+
+<script>
+const TOKEN = "{{TOKEN}}";
+const $ = (id) => document.getElementById(id);
+let state = null;
+
+function text(el, value) { if (el) el.textContent = value; }
+
+async function load() {
+  const response = await fetch("/api/state", {cache: "no-store"});
+  state = await response.json();
+  render();
+}
+
+function render() {
+  const install = state.installations && state.installations[0];
+  const hero = $("hero"), icon = $("hero-icon"), title = $("hero-title");
+  const sub = $("hero-sub"), pill = $("hero-pill"), pillText = $("pill-text");
+  const primary = $("primary"), restore = $("restore"), list = $("list");
+
+  if (!install) {
+    text(title, "Antigravity не найден");
+    text(sub, "Установите Antigravity или запустите панель с --roots");
+    text(pillText, "Ожидание");
+    primary.disabled = true;
+    primary.textContent = "Проверить";
+    list.hidden = true;
+    return;
+  }
+
+  const assessment = install.assessment;
+  const applied = assessment.state === "applied";
+  const available = assessment.state === "available";
+
+  text(title, applied ? "Пропатчено" : available ? "Патч доступен" : "Патч не применён");
+  text(sub, applied ? "Патч активен. Просто откройте Antigravity."
+        : available ? "Клиент оригинальный, патч готов к применению."
+        : "Файлы не совпадают с патчем. Верните оригинал.");
+  text(pillText, applied ? "Активно" : available ? "Готово" : "Изменено");
+  icon.textContent = applied ? "✅" : available ? "🛡" : "⚠️";
+  hero.style.borderColor = applied ? "rgba(52,199,89,.35)" : available ? "rgba(10,132,255,.35)" : "rgba(255,159,10,.35)";
+
+  primary.disabled = !available;
+  primary.textContent = available ? "Пропатчить" : "Проверить";
+  primary.onclick = available ? () => apply(false) : load;
+  restore.hidden = state.backups.length === 0;
+
+  list.hidden = false;
+  text($("root"), install.installation.root);
+  text($("version"), install.installation.version + " (" + install.installation.architecture + ")");
+  text($("signature"), signatureLabel(install.signature.status));
+  const targets = assessment.targets || [];
+  const done = targets.filter(t => t.matchesExpected).length;
+  text($("files"), done + " / " + targets.length);
+  text($("profile"), assessment.profile || "—");
+  text($("state"), assessment.state);
+  text($("backups"), String(state.backups.length));
+}
+
+function signatureLabel(status) {
+  switch (status) {
+    case "originalGoogle": return "Google Authenticode";
+    case "local": return "Локальная";
+    case "unsigned": return "Без подписи";
+    case "invalid": return "Недействительна";
+    default: return "Неизвестна";
+  }
+}
+
+async function apply(dryRun) {
+  const install = state.installations[0];
+  const primary = $("primary");
+  primary.disabled = true;
+  primary.textContent = dryRun ? "Проверяем…" : "Патчим…";
+  const response = await fetch("/api/apply", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-Gravity-Token": TOKEN},
+    body: JSON.stringify({root: install.installation.root, dryRun})
+  });
+  const payload = await response.json();
+  $("log").textContent = JSON.stringify(payload, null, 2);
+  await load();
+}
+
+async function restore() {
+  const install = state.installations[0];
+  const backup = state.backups[0];
+  if (!backup) return;
+  const response = await fetch("/api/restore", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-Gravity-Token": TOKEN},
+    body: JSON.stringify({root: install.installation.root, backupID: backup.id})
+  });
+  $("log").textContent = JSON.stringify(await response.json(), null, 2);
+  await load();
+}
+
+$("refresh").onclick = load;
+$("restore").onclick = restore;
+load().catch(err => text($("hero-sub"), String(err)));
+</script>
+</body>
+</html>

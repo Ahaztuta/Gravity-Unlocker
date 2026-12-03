@@ -1,0 +1,151 @@
+package ui
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gravityunlocker/internal/core"
+	"gravityunlocker/internal/profile"
+)
+
+type fakeEnv struct{}
+
+func (fakeEnv) QuitApp(core.Install) error      { return nil }
+func (fakeEnv) LaunchApp(core.Install) error    { return nil }
+func (fakeEnv) Lock(core.Install) (func(), error) { return func() {}, nil }
+func (fakeEnv) VerifySignature(string) (core.Signature, error) {
+	return core.Signature{Status: "unsigned"}, nil
+}
+func (fakeEnv) ReplaceBundle(current, staged string) error {
+	if err := os.Rename(current, current+".old"); err != nil {
+		return err
+	}
+	if err := os.Rename(staged, current); err != nil {
+		_ = os.Rename(current+".old", current)
+		return err
+	}
+	return os.RemoveAll(current + ".old")
+}
+
+const fixtureBody = "gate=ineligible;proxy=https_proxy;\n"
+
+func setup(t *testing.T) (*Server, string) {
+	t.Helper()
+	base := t.TempDir()
+	root := filepath.Join(base, "Antigravity")
+	if err := os.MkdirAll(filepath.Join(root, "resources", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "resources", "app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "resources", "bin", "language_server.exe")
+	if err := os.WriteFile(target, []byte(fixtureBody), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "resources", "app", "package.json"),
+		[]byte(`{"version":"2.37.0"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	header := make([]byte, 0x100)
+	header[0], header[1] = 'M', 'Z'
+	header[0x3c] = 0x40
+	copy(header[0x40:], []byte{'P', 'E', 0, 0, 0x64, 0x86})
+	if err := os.WriteFile(filepath.Join(root, "Antigravity.exe"), header, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	original, err := core.SHA256File(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patched := []byte("gate=inexigible;proxy=AG_LS_PROXY;\n")
+	one := 1
+	p := profile.Profile{
+		SchemaVersion: profile.SchemaVersion, ID: "fixture", DisplayName: "Fixture",
+		AppType: "desktop", ClientVersion: "2.37.0", ClientBuild: "2.37.0",
+		Architectures: []string{"amd64"}, AllowedOperations: []string{"replaceEqualLength"},
+		Backup:       profile.BackupRule{Required: true, Scope: "bundle"},
+		Verification: profile.VerificationRule{RecomputeHashes: true, ExpectedSignature: "any"},
+		Rollback:     profile.RollbackRule{Strategy: "restoreBackup"},
+		TestStatus:   profile.TestStatus{State: "synthetic"},
+		Targets: []profile.Target{{
+			Path: "resources/bin/language_server.exe", OriginalSHA256: original,
+			ExpectedSHA256: core.SHA256Bytes(patched),
+			Operations: []profile.Operation{
+				{Op: "replaceEqualLength", From: "ineligible", To: "inexigible", Occurrences: &one},
+				{Op: "replaceEqualLength", From: "https_proxy", To: "AG_LS_PROXY", Occurrences: &one},
+			},
+		}},
+	}
+	server := New("test", []string{base}, []profile.Profile{p}, core.Store{Root: filepath.Join(base, "Backups")})
+	server.Env = fakeEnv{}
+	return server, root
+}
+
+func TestStateListsInstallation(t *testing.T) {
+	server, root := setup(t)
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/api/state", nil))
+	if recorder.Code != 200 {
+		t.Fatalf("status %d", recorder.Code)
+	}
+	var view stateView
+	if err := json.Unmarshal(recorder.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Installations) != 1 {
+		t.Fatalf("expected one installation, got %d", len(view.Installations))
+	}
+	if view.Installations[0].Assessment.State != "available" {
+		t.Fatalf("unexpected state %s", view.Installations[0].Assessment.State)
+	}
+	if !strings.Contains(view.Installations[0].Install.Root, root) {
+		t.Fatal("wrong root")
+	}
+}
+
+func TestActionsRequireToken(t *testing.T) {
+	server, root := setup(t)
+	body, _ := json.Marshal(map[string]any{"root": root, "dryRun": true})
+	request := httptest.NewRequest("POST", "/api/apply", bytes.NewReader(body))
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", recorder.Code)
+	}
+}
+
+func TestDryRunThroughHTTP(t *testing.T) {
+	server, root := setup(t)
+	body, _ := json.Marshal(map[string]any{"root": root, "dryRun": true})
+	request := httptest.NewRequest("POST", "/api/apply", bytes.NewReader(body))
+	request.Header.Set("X-Gravity-Token", server.Token)
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, request)
+	if recorder.Code != 200 {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	data, err := os.ReadFile(filepath.Join(root, "resources", "bin", "language_server.exe"))
+	if err != nil || string(data) != fixtureBody {
+		t.Fatal("dry run changed the files")
+	}
+}
+
+func TestPageCarriesToken(t *testing.T) {
+	server, _ := setup(t)
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
+	if !strings.Contains(recorder.Body.String(), server.Token) {
+		t.Fatal("page does not carry the token")
+	}
+	if !strings.Contains(recorder.Body.String(), "Gravity Unlocker") {
+		t.Fatal("page content missing")
+	}
+}

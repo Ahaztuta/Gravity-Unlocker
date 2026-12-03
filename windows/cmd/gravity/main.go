@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gravityunlocker/internal/core"
 	"gravityunlocker/internal/profile"
 	"gravityunlocker/internal/sysenv"
+	"gravityunlocker/internal/ui"
 )
 
 const version = "1.0.0-windows.1"
@@ -40,6 +42,8 @@ func main() {
 		os.Exit(runBackup(args))
 	case "diagnose":
 		os.Exit(runDiagnose(args))
+	case "ui":
+		os.Exit(runUI(args))
 	case "version", "--version", "-v":
 		fmt.Println("Gravity Unlocker", version)
 	case "--help", "help", "-h":
@@ -61,6 +65,7 @@ func usage() {
   gravity backup --app PATH
   gravity verify BACKUP_ID
   gravity restore BACKUP_ID --app PATH --yes
+  gravity ui [--addr 127.0.0.1:0] [--open=false] [--roots DIR]
   gravity diagnose [--json]
   gravity version
 
@@ -323,6 +328,33 @@ func runRestore(args []string) int {
 	}
 	_ = env.LaunchApp(install)
 	return printJSON(map[string]any{"changed": changed})
+}
+
+func runUI(args []string) int {
+	fs := flag.NewFlagSet("ui", flag.ExitOnError)
+	addr := fs.String("addr", "127.0.0.1:0", "listen address")
+	open := fs.Bool("open", true, "open the browser")
+	roots := fs.String("roots", "", "extra installation roots separated by semicolons")
+	_ = fs.Parse(args)
+
+	searchRoots := discoverRoots()
+	if *roots != "" {
+		searchRoots = append(searchRoots, strings.Split(*roots, ";")...)
+	}
+	profiles, rejected, dirs := loadProfiles("")
+	for _, bad := range rejected {
+		fmt.Fprintf(os.Stderr, "profile %s rejected: %s\n", bad.Name, bad.Issues[0].Message)
+	}
+	if len(profiles) == 0 {
+		fmt.Fprintln(os.Stderr, "warning: no compatibility profiles found; searched", dirs)
+	}
+	store := core.Store{Root: defaultBackups()}
+	server := ui.New(version, searchRoots, profiles, store)
+	if err := server.Serve(*addr, *open); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
 }
 
 func runDiagnose(args []string) int {
