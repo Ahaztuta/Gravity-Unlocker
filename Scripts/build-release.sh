@@ -58,6 +58,8 @@ codesign --verify --deep --strict "$stage/GravityUnlocker.app"
 mkdir -p "$stage/image"
 ditto "$stage/GravityUnlocker.app" "$stage/image/GravityUnlocker.app"
 ln -s /Applications "$stage/image/Applications"
+cp "КАК-УСТАНОВИТЬ.md" "$stage/image/КАК-УСТАНОВИТЬ.md"
+cp "КАК-УСТАНОВИТЬ.md" "$dist/КАК-УСТАНОВИТЬ.md"
 hdiutil create -quiet -volname "Gravity Unlocker" -srcfolder "$stage/image" -format UDZO "$stage/GravityUnlocker.dmg"
 hdiutil verify -quiet "$stage/GravityUnlocker.dmg"
 
