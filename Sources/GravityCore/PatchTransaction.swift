@@ -379,6 +379,14 @@ public struct PatchTransaction: Sendable {
                 record(.signature, .skipped, "Re-signing is disabled for this configuration.")
             }
 
+            if configuration.resignAfterPatch, configuration.policy != .synthetic {
+                // The component is signed; the package seal still describes the
+                // old bytes. Re-sign the bundle so macOS will launch it at all.
+                try CodeSigner.signBundleAdHoc(stage)
+                CodeSigner.stripQuarantine(stage)
+                record(.signature, .completed, "Bundle re-signed locally and quarantine cleared.")
+            }
+
             if configuration.verifySignatureAfterApply {
                 let status = SignatureManager.verify(stage)
                 switch configuration.policy {

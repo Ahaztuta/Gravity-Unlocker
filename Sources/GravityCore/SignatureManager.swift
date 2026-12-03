@@ -213,6 +213,47 @@ public enum CodeSigner {
         throw GravityError.message("codesign: \(lastError.trimmingCharacters(in: .whitespacesAndNewlines))")
     }
 
+    /// Re-signs the whole bundle after a component was modified.
+    ///
+    /// Signing only the modified file leaves the bundle seal describing the old
+    /// bytes, and macOS then refuses to launch the package at all. Ad-hoc signing
+    /// of the bundle produces a consistent, locally trusted signature instead of
+    /// Google's.
+    public static func signBundleAdHoc(_ url: URL) throws {
+        try runCodesign(["--force", "--sign", "-", url.path])
+    }
+
+    /// Removes the quarantine flag from a bundle this tool just re-signed.
+    /// A quarantined ad-hoc bundle cannot be opened: Gatekeeper rejects it.
+    public static func stripQuarantine(_ url: URL) {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+        task.arguments = ["-dr", "com.apple.quarantine", url.path]
+        task.standardOutput = FileHandle.nullDevice
+        task.standardError = FileHandle.nullDevice
+        try? task.run()
+        task.waitUntilExit()
+    }
+
+    private static func runCodesign(_ arguments: [String]) throws {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        task.arguments = arguments
+        let error = Pipe()
+        task.standardError = error
+        task.standardOutput = FileHandle.nullDevice
+        do {
+            try task.run()
+            task.waitUntilExit()
+        } catch {
+            throw GravityError.message("codesign could not start: \(error.localizedDescription)")
+        }
+        guard task.terminationStatus == 0 else {
+            let text = String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            throw GravityError.message("codesign: \(text.trimmingCharacters(in: .whitespacesAndNewlines))")
+        }
+    }
+
     public static func hasMachOMagic(_ url: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
