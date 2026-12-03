@@ -49,7 +49,7 @@ struct GravityCLI {
     }
 
     private static let usage = """
-    Gravity Unlocker 1.0.0
+    Gravity Unlocker 1.0.1
 
     USAGE
       gravity scan        [--app PATH] [--json]
