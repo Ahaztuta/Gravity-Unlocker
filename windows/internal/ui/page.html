@@ -126,17 +126,20 @@ function render() {
   const applied = assessment.state === "applied";
   const available = assessment.state === "available";
 
-  text(title, applied ? "Пропатчено" : available ? "Патч доступен" : "Патч не применён");
+  const noProfileHint = assessment.state === "noProfile";
+  text(title, applied ? "Пропатчено" : available ? "Патч доступен" : noProfileHint ? "Нужен патч для этой версии" : "Патч не применён");
   text(sub, applied ? "Патч активен. Просто откройте Antigravity."
         : available ? "Клиент оригинальный, патч готов к применению."
+        : noProfileHint ? "Соберём патч под вашу сборку. Antigravity не изменится."
         : "Файлы не совпадают с патчем. Верните оригинал.");
   text(pillText, applied ? "Активно" : available ? "Готово" : "Изменено");
   icon.textContent = applied ? "✅" : available ? "🛡" : "⚠️";
   hero.style.borderColor = applied ? "rgba(52,199,89,.35)" : available ? "rgba(10,132,255,.35)" : "rgba(255,159,10,.35)";
 
-  primary.disabled = !available;
-  primary.textContent = available ? "Пропатчить" : "Проверить";
-  primary.onclick = available ? () => apply(false) : load;
+  const noProfile = assessment.state === "noProfile";
+  primary.disabled = !(available || noProfile);
+  primary.textContent = available ? "Пропатчить" : noProfile ? "Подготовить патч для этой версии" : "Проверить";
+  primary.onclick = available ? () => apply(false) : noProfile ? derive : load;
   restore.hidden = state.backups.length === 0;
 
   list.hidden = false;
@@ -170,6 +173,21 @@ async function apply(dryRun) {
     method: "POST",
     headers: {"Content-Type": "application/json", "X-Gravity-Token": TOKEN},
     body: JSON.stringify({root: install.installation.root, dryRun})
+  });
+  const payload = await response.json();
+  $("log").textContent = JSON.stringify(payload, null, 2);
+  await load();
+}
+
+async function derive() {
+  const install = state.installations[0];
+  const primary = $("primary");
+  primary.disabled = true;
+  primary.textContent = "Готовим профиль…";
+  const response = await fetch("/api/derive", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-Gravity-Token": TOKEN},
+    body: JSON.stringify({root: install.installation.root})
   });
   const payload = await response.json();
   $("log").textContent = JSON.stringify(payload, null, 2);

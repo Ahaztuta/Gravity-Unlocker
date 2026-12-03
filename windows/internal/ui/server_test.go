@@ -149,3 +149,32 @@ func TestPageCarriesToken(t *testing.T) {
 		t.Fatal("page content missing")
 	}
 }
+
+func TestDeriveThroughHTTP(t *testing.T) {
+	server, root := setup(t)
+	// Remove the shipped profile so the build looks unsupported.
+	server.Profiles = nil
+	server.ProfilesDir = t.TempDir()
+
+	body, _ := json.Marshal(map[string]any{"root": root})
+	request := httptest.NewRequest("POST", "/api/derive", bytes.NewReader(body))
+	request.Header.Set("X-Gravity-Token", server.Token)
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, request)
+	if recorder.Code != 200 {
+		t.Fatalf("derive failed: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if len(server.Profiles) != 1 {
+		t.Fatalf("derived profile not loaded: %d", len(server.Profiles))
+	}
+
+	stateRecorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(stateRecorder, httptest.NewRequest("GET", "/api/state", nil))
+	var view stateView
+	if err := json.Unmarshal(stateRecorder.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.Installations[0].Assessment.State != "available" {
+		t.Fatalf("expected available after derive, got %s", view.Installations[0].Assessment.State)
+	}
+}

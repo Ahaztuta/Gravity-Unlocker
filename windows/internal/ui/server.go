@@ -31,12 +31,13 @@ import (
 var pageHTML string
 
 type Server struct {
-	Version  string
-	Roots    []string
-	Profiles []profile.Profile
-	Store    core.Store
-	Env      core.Env
-	Token    string
+	Version     string
+	Roots       []string
+	Profiles    []profile.Profile
+	ProfilesDir string
+	Store       core.Store
+	Env         core.Env
+	Token       string
 }
 
 type installationView struct {
@@ -68,6 +69,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/state", s.handleState)
 	mux.HandleFunc("/api/apply", s.requireToken(s.handleApply))
 	mux.HandleFunc("/api/restore", s.requireToken(s.handleRestore))
+	mux.HandleFunc("/api/derive", s.requireToken(s.handleDerive))
 	return mux
 }
 
@@ -193,6 +195,59 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.Env.LaunchApp(install)
 	writeJSON(w, map[string]any{"changed": changed})
+}
+
+type deriveRequest struct {
+	Root        string `json:"root"`
+	Literal     string `json:"literal"`
+	Replacement string `json:"replacement"`
+}
+
+// handleDerive builds a profile for a build that has none yet. It only reads.
+func (s *Server) handleDerive(w http.ResponseWriter, r *http.Request) {
+	var request deriveRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&request); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	install, err := s.install(request.Root)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	options := core.DeriveOptions{Literal: "ineligible", Replacement: "inexigible"}
+	if request.Literal != "" {
+		options.Literal = request.Literal
+	}
+	if request.Replacement != "" {
+		options.Replacement = request.Replacement
+	}
+	derived, err := core.Derive(install, options)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err)
+		return
+	}
+	dir := s.ProfilesDir
+	if dir == "" {
+		dir = filepath.Join(os.TempDir(), "GravityUnlocker", "Profiles")
+	}
+	saved, err := core.SaveProfile(derived.JSON, dir, derived.Profile.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	// Keep the catalogue the panel was started with and add the new profile.
+	duplicate := false
+	for _, existing := range s.Profiles {
+		if existing.ID == derived.Profile.ID {
+			duplicate = true
+		}
+	}
+	if !duplicate {
+		s.Profiles = append(s.Profiles, derived.Profile)
+	}
+	writeJSON(w, map[string]any{"profile": derived.Profile, "savedAt": saved,
+		"occurrences": derived.Occurrences})
 }
 
 func (s *Server) install(root string) (core.Install, error) {

@@ -42,6 +42,10 @@ func main() {
 		os.Exit(runBackup(args))
 	case "diagnose":
 		os.Exit(runDiagnose(args))
+	case "profile":
+		os.Exit(runProfile(args))
+	case "selftest":
+		os.Exit(runSelfTest(args))
 	case "ui":
 		os.Exit(runUI(args))
 	case "version", "--version", "-v":
@@ -61,6 +65,8 @@ func usage() {
   gravity scan                    find Antigravity installations
   gravity status [--app PATH]     show the state of one installation
   gravity profiles                list loaded compatibility profiles
+  gravity profile derive --app PATH [--literal S --replacement S] [--out DIR]
+  gravity selftest [--json]       show what this machine is missing
   gravity apply --app PATH [--yes] [--dry-run] [--profiles DIR] [--backups DIR]
   gravity backup --app PATH
   gravity verify BACKUP_ID
@@ -330,6 +336,79 @@ func runRestore(args []string) int {
 	return printJSON(map[string]any{"changed": changed})
 }
 
+func runProfile(args []string) int {
+	if len(args) == 0 || args[0] != "derive" {
+		fmt.Fprintln(os.Stderr, "gravity profile derive --app PATH [--literal S --replacement S] [--out DIR]")
+		return 2
+	}
+	fs := flag.NewFlagSet("profile derive", flag.ExitOnError)
+	app := fs.String("app", "", "installation path")
+	literal := fs.String("literal", "ineligible", "literal to replace")
+	replacement := fs.String("replacement", "inexigible", "replacement of the same length")
+	target := fs.String("path", "resources/bin/language_server.exe", "target inside the installation")
+	out := fs.String("out", "", "catalogue directory")
+	occurrences := fs.Int("occurrences", 0, "expected occurrence count")
+	_ = fs.Parse(args[1:])
+
+	install, err := pickInstall(*app)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 3
+	}
+	options := core.DeriveOptions{Literal: *literal, Replacement: *replacement, TargetPath: *target}
+	if *occurrences > 0 {
+		options.Occurrences = occurrences
+	}
+	derived, err := core.Derive(install, options)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, core.Describe(err))
+		return 4
+	}
+	dir := *out
+	if dir == "" {
+		dir = defaultProfileDir()
+	}
+	saved, err := core.SaveProfile(derived.JSON, dir, derived.Profile.ID)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return printJSON(map[string]any{"profile": derived.Profile, "occurrences": derived.Occurrences,
+		"savedAt": saved, "warnings": derived.Warnings})
+}
+
+func defaultProfileDir() string {
+	if cache, err := os.UserCacheDir(); err == nil {
+		return filepath.Join(cache, "GravityUnlocker", "Profiles")
+	}
+	return filepath.Join(os.TempDir(), "GravityUnlocker", "Profiles")
+}
+
+func runSelfTest(args []string) int {
+	fs := flag.NewFlagSet("selftest", flag.ExitOnError)
+	jsonOut := fs.Bool("json", false, "machine readable output")
+	_ = fs.Parse(args)
+	profiles, rejected, _ := loadProfiles("")
+	report := core.RunSelfTest(version, discoverRoots(), profiles, rejected, defaultBackups())
+	if *jsonOut {
+		return printJSON(report)
+	}
+	fmt.Println("Gravity Unlocker", version, "для Windows")
+	fmt.Println("Система:", report.OS, report.Arch)
+	fmt.Println("Установок найдено:", len(report.Installations))
+	for _, install := range report.Installations {
+		fmt.Printf("  %s  %s (%s) %s\n", install.Root, install.Version, install.Build, install.Architecture)
+	}
+	fmt.Println("Профилей:", report.Profiles, "отклонено:", len(report.Rejected))
+	for _, problem := range report.SortedProblems() {
+		fmt.Println("  !", problem)
+	}
+	if len(report.Problems) == 0 {
+		fmt.Println("Проблем не найдено.")
+	}
+	return 0
+}
+
 func runUI(args []string) int {
 	fs := flag.NewFlagSet("ui", flag.ExitOnError)
 	addr := fs.String("addr", "127.0.0.1:0", "listen address")
@@ -350,6 +429,7 @@ func runUI(args []string) int {
 	}
 	store := core.Store{Root: defaultBackups()}
 	server := ui.New(version, searchRoots, profiles, store)
+	server.ProfilesDir = defaultProfileDir()
 	if err := server.Serve(*addr, *open); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

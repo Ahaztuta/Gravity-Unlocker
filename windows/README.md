@@ -17,6 +17,32 @@
 - Блокировка установки через атомарный каталог-замок, с очисткой просроченной.
 - Проверка Authenticode через PowerShell (`Get-AuthenticodeSignature`).
 
+## Готовый комплект
+
+```
+./package.sh
+```
+
+Собирает `dist/GravityUnlocker-Windows/` и архив `dist/GravityUnlocker-Windows.zip`:
+`gravity.exe`, `gravity-arm64.exe`, каталог `Profiles`, три `.bat`-файла
+(обычный запуск, запуск от администратора, диагностика) и `ПРОЧТИ-МЕНЯ.txt`.
+Архив можно переносить на ноутбук и распаковывать как есть.
+
+## Новый патч под конкретную сборку
+
+```
+gravity profile derive --app PATH [--literal ineligible --replacement inexigible]
+gravity selftest [--json]
+```
+
+`derive` читает файл, считает вхождения литерала, проверяет длину, считает
+исходный и ожидаемый SHA-256 и пишет строгий профиль в
+`%LOCALAPPDATA%\GravityUnlocker\Profiles`. Ничего в Antigravity не меняется.
+В панели то же действие доступно кнопкой «Подготовить патч для этой версии».
+
+`selftest` показывает, чего не хватает: найденные установки, профили,
+отклонённые файлы, права на запись.
+
 ## Сборка
 
 Go 1.22 или новее. С macOS/Linux:

@@ -81,35 +81,51 @@ func PEMachine(path string) string {
 	}
 }
 
-// Discover finds Antigravity installations under the given roots.
+// Discover finds Antigravity installations under the given roots. It looks one
+// level deep because Windows installs are usually <root>\<Product>\App.exe.
 func Discover(roots []string) ([]Install, error) {
 	var found []Install
 	seen := map[string]bool{}
 	for _, root := range roots {
-		entries, err := os.ReadDir(root)
-		if err != nil {
-			continue
+		candidates := []string{root}
+		if entries, err := os.ReadDir(root); err == nil {
+			for _, entry := range entries {
+				if entry.IsDir() {
+					candidates = append(candidates, filepath.Join(root, entry.Name()))
+				}
+			}
 		}
-		for _, entry := range entries {
-			if !entry.IsDir() {
+		for _, dir := range candidates {
+			exe := findAntigravityExe(dir)
+			key := strings.ToLower(filepath.Clean(dir))
+			if exe == "" || seen[key] {
 				continue
 			}
-			dir := filepath.Join(root, entry.Name())
-			for _, name := range []string{"Antigravity.exe", "Antigravity IDE.exe"} {
-				exe := filepath.Join(dir, name)
-				if _, err := os.Stat(exe); err != nil {
-					continue
-				}
-				if seen[dir] {
-					continue
-				}
-				seen[dir] = true
-				found = append(found, inspect(dir, exe))
-			}
+			seen[key] = true
+			found = append(found, inspect(dir, exe))
 		}
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].Root < found[j].Root })
 	return found, nil
+}
+
+// findAntigravityExe matches the executable case-insensitively, because Windows
+// path casing is not stable between installers.
+func findAntigravityExe(dir string) string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := strings.ToLower(entry.Name())
+		if name == "antigravity.exe" || name == "antigravity ide.exe" {
+			return filepath.Join(dir, entry.Name())
+		}
+	}
+	return ""
 }
 
 func inspect(root, exe string) Install {

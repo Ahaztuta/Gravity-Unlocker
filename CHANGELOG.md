@@ -6,6 +6,8 @@
 - CLI `gravity` для Windows с командами `scan`, `status`, `profiles`, `apply`, `backup`, `verify`, `restore`, `diagnose`.
 - Кросс-компиляция под `windows/amd64` и `windows/arm64` с macOS; тесты выполняются на хосте.
 - Локальная панель `gravity ui`: макет macOS-версии, только петлевой интерфейс, одноразовый токен на изменения.
+- Генерация профиля под конкретную сборку (`profile derive`), самопроверка (`selftest`), кнопка подготовки патча в панели.
+- Готовый комплект для переноса: `GravityUnlocker-Windows.zip` с двумя `.exe`, профилями, `.bat` запуска и инструкцией.
 - CI для `windows-latest`.
 
 ## 1.0.5
