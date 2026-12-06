@@ -70,6 +70,12 @@ cp Scripts/install-command.sh "$dist/$installer"
 chmod 0755 "$dist/$installer"
 cp "КАК-УСТАНОВИТЬ.md" "$stage/image/КАК-УСТАНОВИТЬ.md"
 cp "КАК-УСТАНОВИТЬ.md" "$dist/КАК-УСТАНОВИТЬ.md"
+# The licence travels with the build: a recipient must be able to read the terms
+# they are accepting without visiting the repository.
+cp LICENSE "$stage/image/LICENSE.txt"
+cp LICENSE "$dist/LICENSE.txt"
+cp "ЛИЦЕНЗИЯ.md" "$stage/image/ЛИЦЕНЗИЯ.md"
+cp "ЛИЦЕНЗИЯ.md" "$dist/ЛИЦЕНЗИЯ.md"
 hdiutil create -quiet -volname "Gravity Unlocker" -srcfolder "$stage/image" -format UDZO "$stage/GravityUnlocker.dmg"
 hdiutil verify -quiet "$stage/GravityUnlocker.dmg"
 
@@ -103,6 +109,10 @@ cp "$dist/Установить Gravity Unlocker.command" "$folder/"
 chmod 0755 "$folder/Установить Gravity Unlocker.command"
 cp "КАК-УСТАНОВИТЬ.md" "$folder/"
 chmod 0644 "$folder/КАК-УСТАНОВИТЬ.md"
+cp LICENSE "$folder/LICENSE.txt"
+chmod 0644 "$folder/LICENSE.txt"
+cp "ЛИЦЕНЗИЯ.md" "$folder/ЛИЦЕНЗИЯ.md"
+chmod 0644 "$folder/ЛИЦЕНЗИЯ.md"
 rm -f "$dist/GravityUnlocker-$version-macOS.zip" "$dist/GravityUnlocker-$version-macOS.tar.gz"
 # `ditto -c -k` writes raw non-UTF-8 names and a __MACOSX sidecar, which turns
 # the Russian file names into mojibake in every non-Apple unarchiver. Python's

@@ -1,21 +1,83 @@
-MIT License
+PROPRIETARY SOFTWARE LICENSE — ALL RIGHTS RESERVED
 
-Copyright (c) 2026 Gravity Unlocker contributors
+Copyright (c) 2026 Ahaztuta. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This software, including its source code, object code, documentation,
+compatibility profiles, build scripts, tests and every accompanying file
+(together, the "Software"), is proprietary and is protected by copyright law
+and international treaties.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. NO LICENSE GRANTED
+
+No right or license of any kind is granted to you, whether by implication,
+estoppel or otherwise, except the limited right to view the Software where it
+has been made available to you by the copyright holder. All rights not
+expressly granted are reserved.
+
+2. PROHIBITED USES
+
+Without the prior written permission of the copyright holder, you may not:
+
+  a) copy, reproduce, mirror, archive or store the Software, in whole or in
+     part, in any form or medium;
+  b) distribute, publish, upload, post, transmit, sublicense, sell, rent,
+     lease, lend or otherwise make the Software available to any third party,
+     including as part of another product, a fork, a template or a package
+     registry;
+  c) modify, adapt, translate, port or create derivative works based on the
+     Software;
+  d) decompile, disassemble, reverse engineer or otherwise attempt to derive
+     the source code, algorithms or file formats of the Software, except to the
+     extent that applicable law expressly permits despite this restriction;
+  e) remove, alter or obscure any copyright notice, licence notice, author
+     attribution or proprietary legend contained in the Software;
+  f) use the Software, or any part of it, to train, fine-tune or otherwise
+     develop a machine-learning model, or to generate substantially similar
+     code;
+  g) use the name "Gravity Unlocker", its icon or the identity of its author to
+     endorse or promote a derived product.
+
+3. PERMITTED USE
+
+Subject to Section 2, you may run a binary copy of the Software that you
+obtained directly from the copyright holder, on hardware you own or control,
+for your own personal use. Running the Software does not transfer ownership.
+
+4. OWNERSHIP
+
+The copyright holder retains all right, title and interest in and to the
+Software. Nothing in this licence transfers any ownership to you.
+
+5. NO WARRANTY
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+6. THIRD-PARTY SOFTWARE AND TRADEMARKS
+
+This licence covers only the Software. It grants no rights in any third-party
+software, and no rights in any trademark, logo or service mark, including
+Google Antigravity, Gemini, macOS, Windows or GitHub. The Software is not
+affiliated with, endorsed by or sponsored by Google LLC or Apple Inc.
+
+7. TERMINATION
+
+Any breach of this licence terminates your rights under it immediately and
+automatically. On termination you must cease all use of the Software and
+destroy every copy in your possession or control.
+
+8. LICENSING ENQUIRIES
+
+Requests for any use not permitted by this licence must be made in writing to
+the copyright holder through the contact details published with the Software.
+
+9. GOVERNING LAW
+
+This licence is governed by the laws of the Russian Federation, without regard
+to its conflict-of-law rules. Courts at the copyright holder's place of
+residence have exclusive jurisdiction.
