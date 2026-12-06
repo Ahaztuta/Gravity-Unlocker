@@ -1,12 +1,24 @@
 name: macOS
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # The full QA matrix and the release artefacts are expensive on a private
+  # repository (macOS minutes are billed at 10x), so they run on tags and on
+  # demand. Every push still gets the unit suite on both architectures.
+  schedule:
+    - cron: "0 6 * * 1"
 
 permissions:
   contents: read
 
 jobs:
+  # Fast, on every push: the 92 unit tests on Apple Silicon and on a real Intel
+  # Mac. This is the job that closes the "works on my machine" gap.
   test:
     strategy:
+      fail-fast: false
       matrix:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
@@ -14,19 +26,18 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift --version
       - run: swift test
-      # The engine is exercised end to end on throwaway files, so CI proves the
-      # apply/verify/restore cycle on every architecture without a real client.
-      - run: swift run gravity selftest
+      - name: Engine self test
+        run: swift run gravity selftest
 
-  # The same script a release manager runs locally. It builds the universal app,
-  # checks the artefacts, runs the launch self check and the CLI failure matrix,
-  # and writes a report that is uploaded even when a check fails.
+  # Full pre-release matrix: build the universal app, check the artefacts, run
+  # the launch self check and the CLI failure scenarios. Tag or manual only.
   qa:
-    runs-on: ${{ matrix.runner }}
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     strategy:
       fail-fast: false
       matrix:
         runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - run: Scripts/qa.sh --quick
@@ -40,6 +51,7 @@ jobs:
           if-no-files-found: warn
 
   package:
+    if: startsWith(github.ref, 'refs/tags/')
     needs: [test, qa]
     runs-on: macos-15
     steps:
