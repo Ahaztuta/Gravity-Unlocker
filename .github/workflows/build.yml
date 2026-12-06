@@ -2,6 +2,8 @@ name: macOS
 on:
   push:
     branches: [main]
+    # A tag is what triggers the full QA matrix and the release artefacts.
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
   # The full QA matrix and the release artefacts are expensive on a private
@@ -23,7 +25,7 @@ jobs:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: swift --version
       - run: swift test
       - name: Engine self test
@@ -39,9 +41,9 @@ jobs:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: Scripts/qa.sh --quick
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: qa-report-${{ matrix.runner }}
@@ -55,9 +57,9 @@ jobs:
     needs: [test, qa]
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: Scripts/build-release.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: GravityUnlocker-universal
           path: |
