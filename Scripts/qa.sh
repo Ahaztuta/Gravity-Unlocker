@@ -71,7 +71,8 @@ check() { # phase name expected command...
     detail="exit $code, ожидался $expected"
     verdict "$phase" "$name" "$status" "$ms" "$detail"
     if [ "$status" = "failed" ]; then
-        sed -n '1,12p' "$log" | sed 's/^/         /'
+        # The tail matters: a build prints its error at the end, not the start.
+        tail -n 40 "$log" | sed 's/^/         /'
         echo "         log: $log"
     fi
 }
@@ -94,7 +95,7 @@ check_contains() { # phase name expected needle command...
     fi
     verdict "$phase" "$name" "$status" "$ms" "$detail"
     if [ "$status" = "failed" ]; then
-        sed -n '1,12p' "$log" | sed 's/^/         /'
+        tail -n 40 "$log" | sed 's/^/         /'
         echo "         log: $log"
     fi
 }

@@ -50,6 +50,7 @@ jobs:
           path: |
             dist/qa/QA-REPORT.md
             dist/qa/qa-report.json
+            dist/qa/logs-*/*.log
           if-no-files-found: warn
 
   package:
