@@ -6,14 +6,14 @@ import Foundation
 public enum GravityVersion {
     /// Used when no bundle carries the version (the standalone `gravity`
     /// executable). Keep it in step with Resources/Info.plist.
-    public static let fallback = "1.0.6"
+    public static let fallback = "1.0.7"
 
     public static var current: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? fallback
     }
 
     public static var build: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "106"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "107"
     }
 }
 
