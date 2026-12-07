@@ -20,7 +20,7 @@ trap 'rm -rf "$stage"' EXIT
 echo "Gravity Unlocker $version"
 
 for arch in arm64 x86_64; do
-    for target in GravityUnlocker gravity; do
+    for target in GravityUnlocker gravity antipatch; do
         swift build -c release --arch "$arch" --product "$target"
     done
 done
@@ -30,7 +30,7 @@ contents="$stage/GravityUnlocker.app/Contents"
 cp Resources/Info.plist "$contents/Info.plist"
 cp Resources/Icon/GravityUnlocker.icns "$contents/Resources/GravityUnlocker.icns"
 
-for target in GravityUnlocker gravity; do
+for target in GravityUnlocker gravity antipatch; do
     lipo -create ".build/arm64-apple-macosx/release/$target" \
         ".build/x86_64-apple-macosx/release/$target" -output "$contents/MacOS/$target"
     lipo "$contents/MacOS/$target" -verify_arch arm64 x86_64
@@ -57,6 +57,7 @@ if [[ "$identity" == "-" ]]; then
     echo "WARNING: no Developer ID configured. Signing ad hoc; this build is a TEST BUILD." >&2
 fi
 codesign --force --options runtime --sign "$identity" "$contents/MacOS/gravity"
+codesign --force --options runtime --sign "$identity" "$contents/MacOS/antipatch"
 codesign --force --options runtime --sign "$identity" "$stage/GravityUnlocker.app"
 codesign --verify --deep --strict "$stage/GravityUnlocker.app"
 
@@ -82,6 +83,8 @@ hdiutil verify -quiet "$stage/GravityUnlocker.dmg"
 # The CLI is also published on its own, outside the bundle.
 cp "$contents/MacOS/gravity" "$dist/gravity"
 chmod 0755 "$dist/gravity"
+cp "$contents/MacOS/antipatch" "$dist/antipatch"
+chmod 0755 "$dist/antipatch"
 cp -R Sources/GravityCore/Resources/Profiles "$dist/Profiles"
 
 if [[ -d "$app" ]]; then mv "$app" "$stage/PreviousGravityUnlocker.app"; fi
@@ -107,6 +110,8 @@ mkdir -p "$folder"
 ditto "$app" "$folder/GravityUnlocker.app"
 cp "$dist/Установить Gravity Unlocker.command" "$folder/"
 chmod 0755 "$folder/Установить Gravity Unlocker.command"
+cp "$dist/antipatch" "$folder/antipatch"
+chmod 0755 "$folder/antipatch"
 cp "КАК-УСТАНОВИТЬ.md" "$folder/"
 chmod 0644 "$folder/КАК-УСТАНОВИТЬ.md"
 cp LICENSE "$folder/LICENSE.txt"
@@ -141,7 +146,7 @@ PY
 (
     cd "$dist"
     shasum -a 256 "GravityUnlocker-$version.dmg" "GravityUnlocker-$version-macOS.zip" \
-        "GravityUnlocker-$version-macOS.tar.gz" gravity > SHA256SUMS
+        "GravityUnlocker-$version-macOS.tar.gz" gravity antipatch > SHA256SUMS
 )
 cat "$notes"
 echo
