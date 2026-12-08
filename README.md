@@ -8,34 +8,15 @@
 
 ## Скачать
 
-**→ [Последняя версия: страница загрузки](https://github.com/Ahaztuta/Gravity-Unlocker/releases/latest)**
+### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-1.0.8.dmg)
 
-На странице релиза в разделе **Assets** лежат файлы:
+DMG · macOS 14 или новее · Apple Silicon и Intel
 
-| Файл | Для чего |
-|---|---|
-| `GravityUnlocker-1.0.8.dmg` | Обычная установка: открыть, перетащить в «Программы» |
-| `GravityUnlocker-1.0.8-macOS.zip` | Архив с приложением и установщиком |
-| `GravityUnlocker-1.0.8-macOS.tar.gz` | То же в tar — если архив пересылают почтой или в мессенджере |
-| `SHA256SUMS` | Контрольные суммы файлов |
+### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-Windows.zip)
 
-Внутри архива: приложение `GravityUnlocker.app`, установщик «Установить Gravity Unlocker.command», отдельные бинарники `gravity` и `antipatch`, инструкция и лицензия.
+ZIP · Windows 10/11, 64-бит · распаковать и запустить, установка не нужна
 
-**Требования:** macOS 14 или новее, Apple Silicon или Intel. Интернет не нужен.
-
-### Windows
-
-**→ [GravityUnlocker-Windows.zip](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-Windows.zip)** (5,6 МБ)
-
-1. Распакуйте архив в любую папку — установка не нужна.
-2. Запустите `start-panel.bat` — откроется панель в браузере (`127.0.0.1`, только этот компьютер).
-3. Или работайте из консоли: `gravity.exe status`, `gravity.exe apply --app "C:\Program Files\Antigravity" --yes`.
-
-Внутри: `gravity.exe` (64-бит) и `gravity-arm64.exe`, панель запуска, `diagnostics.bat` для сбора отчёта и `READ-ME.txt` по-русски. Права администратора нужны, только если Antigravity установлен в `Program Files` — тогда `start-panel-admin.bat`.
-
-Windows-сборка — **alpha**: проверена автотестами и запуском на Windows 2022/2025 в CI, но не на живом Antigravity.
-
----
+Больше ничего скачивать не нужно. Все версии — на [странице релизов](https://github.com/Ahaztuta/Gravity-Unlocker/releases).
 
 ## Установка
 

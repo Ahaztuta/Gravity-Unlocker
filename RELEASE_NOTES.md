@@ -4,17 +4,13 @@
 
 ## Скачать
 
-| Файл | Для чего |
-|---|---|
-| [GravityUnlocker-1.0.8.dmg](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-1.0.8.dmg) | Обычная установка: открыть, перетащить в «Программы» |
-| [GravityUnlocker-1.0.8-macOS.zip](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-1.0.8-macOS.zip) | Архив с приложением и установщиком |
-| [GravityUnlocker-1.0.8-macOS.tar.gz](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-1.0.8-macOS.tar.gz) | То же в tar — для почты и мессенджеров |
-| [GravityUnlocker-Windows.zip](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-Windows.zip) | Windows 10/11: распаковать и запустить `start-panel.bat` |
-| [SHA256SUMS](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/SHA256SUMS) | Контрольные суммы |
+### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-1.0.8.dmg)
 
-**Требования:** macOS 14+, Apple Silicon или Intel. Для Windows — Windows 10/11, 64-бит. Интернет не нужен.
+DMG · macOS 14+ · Apple Silicon и Intel
 
-Windows-сборка распаковывается в любую папку и запускается через `start-panel.bat`; права администратора нужны, только если Antigravity установлен в `Program Files`.
+### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-Windows.zip)
+
+ZIP · Windows 10/11, 64-бит · распаковать и запустить
 
 ## Установка
 

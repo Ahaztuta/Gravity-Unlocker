@@ -81,5 +81,5 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             gh release create $tag --title "Gravity Unlocker $($tag.TrimStart('v'))" --notes "Сборка для macOS и Windows."
           }
-          gh release upload $tag "dist/GravityUnlocker-Windows.zip" "dist/GravityUnlocker-Windows.zip.sha256" --clobber
+          gh release upload $tag "dist/GravityUnlocker-Windows.zip" --clobber
           gh release edit $tag --draft=false

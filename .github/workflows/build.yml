@@ -69,6 +69,11 @@ jobs:
             dist/GravityUnlocker-*-macOS.tar.gz
             dist/SHA256SUMS
           if-no-files-found: error
+      # Only the DMG is published: one link per platform is the whole point.
+      - name: Stage the single macOS download
+        run: |
+          mkdir -p release
+          cp dist/GravityUnlocker-*.dmg release/
 
   # Publishes the artefacts on the tag, so a person can download the DMG from
   # the Releases page instead of digging through workflow runs.
@@ -84,6 +89,10 @@ jobs:
         with:
           name: GravityUnlocker-universal
           path: dist
+      - name: Keep one file per platform
+        run: |
+          mkdir -p upload
+          cp dist/GravityUnlocker-*.dmg upload/
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,7 +104,7 @@ jobs:
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" \
             --title "Gravity Unlocker ${tag#v}" --notes-file RELEASE_NOTES.md
           gh release edit "$tag" --title "Gravity Unlocker ${tag#v}" --notes-file RELEASE_NOTES.md
-          gh release upload "$tag" dist/* --clobber
+          gh release upload "$tag" upload/* --clobber
           # A release that lost its tag becomes a draft, and a draft is not
           # downloadable. Publishing explicitly makes the assets public again.
           gh release edit "$tag" --draft=false --latest
