@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -43,10 +43,42 @@ jobs:
           .\gravity-windows-amd64.exe version
           .\gravity-windows-amd64.exe profiles
           .\gravity-windows-amd64.exe selftest
+      # The same folder a person gets from the archive: two executables, the
+      # launchers, the instructions and the shipped profile.
+      - name: Assemble the ready-to-run folder
+        shell: pwsh
+        run: |
+          $out = "dist/GravityUnlocker-Windows"
+          New-Item -ItemType Directory -Force -Path "$out/Profiles" | Out-Null
+          Copy-Item gravity-windows-amd64.exe "$out/gravity.exe"
+          Copy-Item gravity-windows-arm64.exe "$out/gravity-arm64.exe"
+          Copy-Item READ-ME.txt "$out/READ-ME.txt"
+          Copy-Item launchers/*.bat "$out/"
+          Copy-Item ../Sources/GravityCore/Resources/Profiles/*.json "$out/Profiles/"
+          Compress-Archive -Path $out -DestinationPath "dist/GravityUnlocker-Windows.zip" -Force
+          Get-FileHash "dist/GravityUnlocker-Windows.zip" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  GravityUnlocker-Windows.zip" } |
+            Set-Content -Encoding ascii "dist/GravityUnlocker-Windows.zip.sha256"
+          Get-Content "dist/GravityUnlocker-Windows.zip.sha256"
       - uses: actions/upload-artifact@v7
         with:
           name: gravity-windows-${{ matrix.runner }}
           path: |
-            windows/gravity-windows-amd64.exe
-            windows/gravity-windows-arm64.exe
+            windows/dist/GravityUnlocker-Windows.zip
+            windows/dist/GravityUnlocker-Windows.zip.sha256
           if-no-files-found: error
+
+      # A tag publishes the Windows build next to the macOS one, so the release
+      # page has a download link for both platforms.
+      - name: Publish to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "Gravity Unlocker $($tag.TrimStart('v'))" --notes "Сборка для macOS и Windows."
+          }
+          gh release upload $tag "dist/GravityUnlocker-Windows.zip" "dist/GravityUnlocker-Windows.zip.sha256" --clobber

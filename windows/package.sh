@@ -18,44 +18,8 @@ cp ../Sources/GravityCore/Resources/Profiles/*.json "$OUT/Profiles/" 2>/dev/null
 cp dist/windows/SHA256SUMS "$OUT/SHA256SUMS.txt" 2>/dev/null || true
 cp READ-ME.txt "$OUT/READ-ME.txt"
 
-write_bat() {
-    local file="$1"; shift
-    printf '%s\r\n' "$@" > "$OUT/$file"
-}
-write_bat "start-panel.bat" \
-    '@echo off' \
-    'chcp 65001 >nul' \
-    'cd /d "%~dp0"' \
-    'echo Gravity Unlocker' \
-    'echo.' \
-    'if not "%~1"=="" (' \
-    '  gravity.exe ui --roots "%~1"' \
-    ') else (' \
-    '  gravity.exe ui' \
-    ')' \
-    'if errorlevel 1 pause'
-
-write_bat "start-panel-admin.bat" \
-    '@echo off' \
-    'chcp 65001 >nul' \
-    'cd /d "%~dp0"' \
-    'powershell -NoProfile -Command "Start-Process -FilePath ''%~dp0gravity.exe'' -ArgumentList ''ui'' -Verb RunAs"' \
-    'if errorlevel 1 pause'
-
-write_bat "diagnostics.bat" \
-    '@echo off' \
-    'chcp 65001 >nul' \
-    'cd /d "%~dp0"' \
-    'set REPORT=%~dp0diagnostics.txt' \
-    'echo Gravity Unlocker: selftest > "%REPORT%"' \
-    'gravity.exe selftest >> "%REPORT%" 2>&1' \
-    'echo. >> "%REPORT%"' \
-    'echo ---- profiles ---- >> "%REPORT%"' \
-    'gravity.exe profiles >> "%REPORT%" 2>&1' \
-    'echo. >> "%REPORT%"' \
-    'echo ---- installations ---- >> "%REPORT%"' \
-    'gravity.exe scan >> "%REPORT%" 2>&1' \
-    'notepad "%REPORT%"'
+# The launchers live in launchers/ so CI and this script ship the same files.
+cp launchers/*.bat "$OUT/"
 
 python3 - "$OUT" "dist/$NAME.zip" <<'PY'
 import os, sys, zipfile
