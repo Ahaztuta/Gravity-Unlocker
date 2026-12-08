@@ -294,10 +294,27 @@ struct GravityCLI {
         return .ok
     }
 
-    private static func apply(_ parsed: Arguments, store: BackupManager, catalog: ProfileCatalog,
+    private static func apply(_ parsed: Arguments, store: BackupManager, catalog loadedCatalog: ProfileCatalog,
                               explicit: URL?) async throws -> ExitCode {
         let app = try installation(explicit)
+        var catalog = loadedCatalog
         let dryRun = parsed.flags.contains("--dry-run")
+
+        // A Google-signed client whose profile describes a different binary of
+        // the same version is not "modified by something else": Google rebuilds
+        // builds without changing the number. Rebuild the profile from the file
+        // in front of us instead of sending the user to reinstall.
+        if let status = try? ClientStatus.read(app, store: store, catalog: catalog, gatekeeper: false),
+           status.state == .integrityMismatch, status.signature.state == .originalGoogle {
+            let rule = DerivationRule(literal: parsed.values["--literal"] ?? "ineligible",
+                                      replacement: parsed.values["--replacement"] ?? "inexigible")
+            let derived = try ProfileDeriver.derive(from: app, rule: rule)
+            let saved = try ProfileDeriver.save(derived, to: ProfileDeriver.userDirectory)
+            catalog = ProfileCatalog.load()
+            if !parsed.flags.contains("--json") {
+                print("Клиент оригинальный, профиль описывал другую сборку. Пересобран: \(saved.path)")
+            }
+        }
         let confirmed = parsed.flags.contains("--yes")
         var configuration = TransactionConfiguration.production
         if parsed.flags.contains("--no-relaunch") { configuration.relaunch = false }

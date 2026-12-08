@@ -277,3 +277,53 @@ struct VersionTests {
         #expect(plist["CFBundleShortVersionString"] as? String == GravityVersion.fallback)
     }
 }
+
+@Suite("Stale profile")
+struct StaleProfileTests {
+    @Test("A mismatched profile on an unmodified client is not called a foreign change")
+    func mismatchExplainsItself() throws {
+        let fixture = try PreflightFixture()
+        let stale = try SyntheticBundle.profile(for: fixture.app.url)
+        let mismatched = CompatibilityProfile(
+            schemaVersion: stale.schemaVersion, id: stale.id, displayName: stale.displayName,
+            appType: stale.appType, clientVersion: stale.clientVersion, clientBuild: stale.clientBuild,
+            architectures: stale.architectures, allowedOperations: stale.allowedOperations,
+            conditions: stale.conditions, backup: stale.backup, verification: stale.verification,
+            rollback: stale.rollback, testStatus: stale.testStatus,
+            targets: stale.targets.map {
+                ProfileTarget(path: $0.path, originalSHA256: String(repeating: "a", count: 64),
+                              expectedSHA256: $0.expectedSHA256, expectedMode: $0.expectedMode,
+                              operations: $0.operations)
+            })
+        let check = Preflight.profileCheck(app: fixture.app, catalog: ProfileCatalog(profiles: [mismatched]))
+        // The fixture is not Google-signed, so the remedy must stay "restore or
+        // reinstall" — the re-derive advice is reserved for a signed client.
+        #expect(check.status == .failure)
+        #expect(check.remedy?.contains("Переустановите") == true || check.remedy?.contains("Верните оригинал") == true)
+    }
+
+    @Test("A profile built from another binary of the same version is replaced by a fresh derive")
+    func rederiveFixesMismatch() throws {
+        let fixture = try PreflightFixture()
+        // Simulate a profile that describes a different build of the same version.
+        let stale = try SyntheticBundle.profile(for: fixture.app.url)
+        let mismatched = CompatibilityProfile(
+            schemaVersion: stale.schemaVersion, id: stale.id, displayName: stale.displayName,
+            appType: stale.appType, clientVersion: stale.clientVersion, clientBuild: stale.clientBuild,
+            architectures: stale.architectures, allowedOperations: stale.allowedOperations,
+            conditions: stale.conditions, backup: stale.backup, verification: stale.verification,
+            rollback: stale.rollback, testStatus: stale.testStatus,
+            targets: stale.targets.map {
+                ProfileTarget(path: $0.path, originalSHA256: String(repeating: "a", count: 64),
+                              expectedSHA256: $0.expectedSHA256, expectedMode: $0.expectedMode,
+                              operations: $0.operations)
+            })
+        let catalog = ProfileCatalog(profiles: [mismatched])
+        #expect(ProfileResolver.assess(fixture.app, catalog: catalog).state == .integrityMismatch)
+
+        let derived = try ProfileDeriver.derive(from: fixture.app,
+                                                rule: DerivationRule(literal: "ineligible", replacement: "inexigible"))
+        let repaired = ProfileCatalog(profiles: [derived.profile])
+        #expect(ProfileResolver.assess(fixture.app, catalog: repaired).state == .available)
+    }
+}

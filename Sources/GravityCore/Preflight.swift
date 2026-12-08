@@ -340,9 +340,20 @@ public enum Preflight {
                 remedy: "Сначала верните оригинал на вкладке «Копии», затем повторите.",
                 action: .retry)
         case .integrityMismatch:
+            // Two very different situations look identical from the hashes: the
+            // client was modified by something else, or the client is Google's
+            // but this profile was built from a different binary of the same
+            // version. Only the signature tells them apart.
+            if SignatureManager.verify(app.url).state == .originalGoogle {
+                return PreflightCheck(
+                    id: "profile", title: "Профиль совместимости", status: .failure,
+                    detail: "Клиент оригинальный, но профиль описывает другую сборку этой версии.",
+                    remedy: "Нажмите «Пересобрать патч под мой клиент»: профиль будет построен по вашим файлам.",
+                    action: .retry)
+            }
             return PreflightCheck(
                 id: "profile", title: "Профиль совместимости", status: .failure,
-                detail: "Файлы не совпадают ни с оригиналом, ни с профилем: клиент обновился или изменён другой программой.",
+                detail: "Файлы не совпадают ни с оригиналом, ни с профилем: клиент изменён другой программой.",
                 remedy: "Верните оригинал из проверенной копии или переустановите Antigravity.",
                 action: .retry)
         case .noProfile:

@@ -128,7 +128,9 @@ struct DashboardView: View {
                 .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
                 .tint(tint)
         } else if canDerive {
-            Button(t("Prepare patch for this version", "Подготовить патч для этой версии")) {
+            Button(coordinator.profile.state == .integrityMismatch
+                   ? t("Rebuild the patch for my client", "Пересобрать патч под мой клиент")
+                   : t("Prepare patch for this version", "Подготовить патч для этой версии")) {
                 Task { await coordinator.deriveProfile() }
             }
             .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
@@ -439,9 +441,14 @@ struct DashboardView: View {
     }
 
     private var canDerive: Bool {
-        !coordinator.busy && coordinator.selected != nil &&
-            coordinator.profile.state == .noProfile &&
-            coordinator.status?.signature.state == .originalGoogle
+        guard !coordinator.busy, coordinator.selected != nil,
+              coordinator.status?.signature.state == .originalGoogle else { return false }
+        // A profile that describes a different binary of the same version (Google
+        // rebuilds builds without changing the number) must be replaceable from
+        // the UI: telling the user to "restore the original" is wrong when the
+        // client is already original.
+        return coordinator.profile.state == .noProfile ||
+            coordinator.profile.state == .integrityMismatch
     }
 
     private func t(_ en: String, _ ru: String) -> String { coordinator.t(en, ru) }
