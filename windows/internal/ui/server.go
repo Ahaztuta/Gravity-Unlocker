@@ -187,14 +187,21 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer unlock()
-	_ = s.Env.QuitApp(install)
+	if err := s.Env.QuitApp(install); err != nil {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
 	changed, err := s.Store.Restore(request.BackupID, install, s.Env, true)
 	if err != nil {
 		writeError(w, http.StatusConflict, err)
 		return
 	}
+	// Report the state the panel will show next, so the answer explains itself
+	// instead of leaving the user with a disabled button.
+	assessment := core.Assess(install, s.Profiles)
 	_ = s.Env.LaunchApp(install)
-	writeJSON(w, map[string]any{"changed": changed})
+	writeJSON(w, map[string]any{"changed": changed, "state": assessment.State,
+		"reasons": assessment.Reasons})
 }
 
 type deriveRequest struct {

@@ -1,4 +1,4 @@
-# Gravity Unlocker 1.0.9
+# Gravity Unlocker 1.0.10
 
 Приложение для macOS: проверяет Google Antigravity, показывает состояние и аккуратно применяет патч — с резервной копией и возвратом в один клик. Плюс консольный патчер для Antigravity CLI (`agy`).
 
@@ -6,18 +6,18 @@
 
 ## Скачать
 
-### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.9/GravityUnlocker-1.0.9.dmg)
+### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.10/GravityUnlocker-1.0.10.dmg)
 
 DMG · macOS 14+ · Apple Silicon и Intel
 
-### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.9/GravityUnlocker-Windows.zip)
+### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.10/GravityUnlocker-Windows.zip)
 
 ZIP · Windows 10/11, 64-бит · распаковать и запустить
 
 ### Или одной командой в терминале
 
 ```sh
-curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.9/antipatch \
+curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.10/antipatch \
   && chmod +x /tmp/antipatch && /tmp/antipatch
 ```
 
@@ -28,6 +28,13 @@ curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releas
 3. Если macOS не даёт открыть: **правой кнопкой → Открыть → Открыть**.
 
 Сборка подписана локально, поэтому предупреждение при первом запуске ожидаемо. Приложению нужно разрешение **«Управление приложениями»** — оно спросится само при нажатии «Пропатчить».
+
+## Что нового в 1.0.10
+
+- **Windows: возврат оригинала больше не срывается.** Программа ждёт, пока Windows отпустит файлы закрытого Antigravity (до 15 секунд), и только потом меняет папки; переименование повторяется до 10 раз, потому что антивирус держит хэндл доли секунды.
+- **Windows: копия проверяется перед восстановлением.** Если бэкап был снят с уже изменённого клиента, восстановление отказывает с понятным текстом, вместо того чтобы вернуть пропатченный файл и оставить кнопку «Пропатчить» неактивной.
+- **Windows: остатки `.gravity-old` больше не считаются второй установкой** и удаляются при следующей операции.
+- **Windows: причина ошибки пишется текстом в панели**, а не только в журнале; ответ на восстановление сообщает итоговое состояние.
 
 ## Что нового в 1.0.9
 

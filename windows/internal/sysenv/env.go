@@ -43,7 +43,37 @@ func (e Env) QuitApp(install core.Install) error {
 		command = exec.Command("pkill", "-f", filepath.Base(install.Executable))
 	}
 	_ = command.Run()
-	return nil
+	// Windows releases the file handles a moment after the window closes, and a
+	// rename while they are still open fails with "Access is denied". Waiting
+	// here turns that into either a success or an honest error.
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if !processRunning(filepath.Base(install.Executable)) {
+			return nil
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return fmt.Errorf("Antigravity did not close: close it manually and try again")
+}
+
+// processRunning asks the operating system, rather than guessing from the exit
+// code of taskkill, which also fails when the process was already gone.
+func processRunning(name string) bool {
+	var command *exec.Cmd
+	if runtime.GOOS == "windows" {
+		command = exec.Command("tasklist", "/FI", "IMAGENAME eq "+name, "/NH")
+	} else {
+		command = exec.Command("pgrep", "-f", name)
+	}
+	output, err := command.Output()
+	if err != nil {
+		return false
+	}
+	text := strings.ToLower(string(output))
+	if runtime.GOOS == "windows" {
+		return strings.Contains(text, strings.ToLower(name))
+	}
+	return strings.TrimSpace(text) != ""
 }
 
 func (e Env) LaunchApp(install core.Install) error {
@@ -98,12 +128,31 @@ func (e Env) VerifySignature(path string) (core.Signature, error) {
 func (e Env) ReplaceBundle(current, staged string) error {
 	old := current + ".gravity-old"
 	_ = os.RemoveAll(old)
-	if err := os.Rename(current, old); err != nil {
+	if err := renameWithRetry(current, old); err != nil {
 		return fmt.Errorf("cannot move the current bundle aside: %w", err)
 	}
-	if err := os.Rename(staged, current); err != nil {
+	if err := renameWithRetry(staged, current); err != nil {
+		// Put the original back so the user is never left without a working
+		// installation, then report the real reason.
 		_ = os.Rename(old, current)
 		return fmt.Errorf("cannot put the prepared bundle in place: %w", err)
 	}
-	return os.RemoveAll(old)
+	// A leftover copy is not fatal: it is cleaned up on the next run and is
+	// excluded from discovery.
+	_ = os.RemoveAll(old)
+	return nil
+}
+
+// renameWithRetry retries a directory rename. On Windows an antivirus scanner
+// or a just-closed process can hold a handle for a few hundred milliseconds,
+// and the first attempt then fails with a sharing violation.
+func renameWithRetry(from, to string) error {
+	var err error
+	for attempt := 0; attempt < 10; attempt++ {
+		if err = os.Rename(from, to); err == nil {
+			return nil
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return err
 }

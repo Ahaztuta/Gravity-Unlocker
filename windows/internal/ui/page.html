@@ -176,6 +176,10 @@ async function apply(dryRun) {
   });
   const payload = await response.json();
   $("log").textContent = JSON.stringify(payload, null, 2);
+  if (payload.error) {
+    text($("hero-sub"), payload.error);
+    hero.style.borderColor = "rgba(255,59,48,.45)";
+  }
   await load();
 }
 
@@ -191,6 +195,10 @@ async function derive() {
   });
   const payload = await response.json();
   $("log").textContent = JSON.stringify(payload, null, 2);
+  if (payload.error) {
+    text($("hero-sub"), payload.error);
+    hero.style.borderColor = "rgba(255,59,48,.45)";
+  }
   await load();
 }
 
@@ -203,7 +211,13 @@ async function restore() {
     headers: {"Content-Type": "application/json", "X-Gravity-Token": TOKEN},
     body: JSON.stringify({root: install.installation.root, backupID: backup.id})
   });
-  $("log").textContent = JSON.stringify(await response.json(), null, 2);
+  const payload = await response.json();
+  $("log").textContent = JSON.stringify(payload, null, 2);
+  if (payload.error) {
+    // Say it in the panel itself: a JSON blob in the log is not an explanation.
+    text($("hero-sub"), payload.error);
+    hero.style.borderColor = "rgba(255,59,48,.45)";
+  }
   await load();
 }
 

@@ -3,6 +3,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gravityunlocker/internal/profile"
@@ -249,7 +250,9 @@ func TestRestoreReturnsOriginal(t *testing.T) {
 	install := makeInstall(t)
 	p := makeProfile(t, install)
 	store := Store{Root: t.TempDir()}
-	env := &fakeEnv{}
+	// A real original carries the vendor signature; the fake environment has to
+	// say so, otherwise the new guard (rightly) refuses to call it an original.
+	env := &fakeEnv{signature: "originalGoogle"}
 	report, err := Apply(install, []profile.Profile{p}, store, env, Options{Confirmed: true})
 	if err != nil {
 		t.Fatal(err)
@@ -264,6 +267,22 @@ func TestRestoreReturnsOriginal(t *testing.T) {
 	data, _ := os.ReadFile(filepath.Join(install.Root, "resources", "bin", "language_server.exe"))
 	if string(data) != fixture {
 		t.Fatalf("restore did not return the original: %q", data)
+	}
+}
+
+func TestRestoreRefusesBackupFromModifiedClient(t *testing.T) {
+	install := makeInstall(t)
+	p := makeProfile(t, install)
+	store := Store{Root: t.TempDir()}
+	env := &fakeEnv{signature: "local"}
+	report, err := Apply(install, []profile.Profile{p}, store, env, Options{Confirmed: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The backup was taken from a client that no longer carries the vendor
+	// signature: restoring it would bring back a patched copy, not the original.
+	if _, err := store.Restore(report.BackupID, install, env, true); err == nil {
+		t.Fatal("expected restore to refuse a backup of a modified client")
 	}
 }
 
@@ -296,5 +315,22 @@ func TestPEMachine(t *testing.T) {
 	}
 	if got := PEMachine(path); got != "amd64" {
 		t.Fatalf("expected amd64, got %q", got)
+	}
+}
+
+func TestDiscoverSkipsSwapLeftovers(t *testing.T) {
+	install := makeInstall(t)
+	leftover := install.Root + ".gravity-old"
+	if err := CopyTree(install.Root, leftover); err != nil {
+		t.Fatal(err)
+	}
+	found, err := Discover([]string{filepath.Dir(install.Root)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range found {
+		if strings.Contains(item.Root, ".gravity-old") {
+			t.Fatalf("a leftover swap directory was discovered as an installation: %s", item.Root)
+		}
 	}
 }

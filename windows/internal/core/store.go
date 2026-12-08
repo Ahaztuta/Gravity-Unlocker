@@ -121,6 +121,20 @@ func (s Store) Restore(id string, install Install, env Env, requireOriginal bool
 	if manifest.Root != install.Root {
 		return false, errors.New("this backup belongs to another installation")
 	}
+	if requireOriginal {
+		// A backup is only an "original" if the executable inside it still
+		// carries the vendor's Authenticode signature. Without this check a copy
+		// taken after a patch silently restores the patched client, and the
+		// panel then reports "patched" with no way forward.
+		exe := filepath.Join(s.payload(id), filepath.Base(install.Executable))
+		signature, err := env.VerifySignature(exe)
+		if err != nil {
+			return false, fmt.Errorf("cannot check the backup signature: %w", err)
+		}
+		if signature.Status != "originalGoogle" {
+			return false, errors.New("the backup was taken from an already modified client, so it cannot restore the original")
+		}
+	}
 	stage := filepath.Join(filepath.Dir(install.Root), ".gravity-restore-"+id[:8])
 	_ = os.RemoveAll(stage)
 	if err := CopyTree(s.payload(id), stage); err != nil {

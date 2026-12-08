@@ -90,7 +90,7 @@ func Discover(roots []string) ([]Install, error) {
 		candidates := []string{root}
 		if entries, err := os.ReadDir(root); err == nil {
 			for _, entry := range entries {
-				if entry.IsDir() {
+				if entry.IsDir() && !isSwapLeftover(entry.Name()) {
 					candidates = append(candidates, filepath.Join(root, entry.Name()))
 				}
 			}
@@ -107,6 +107,16 @@ func Discover(roots []string) ([]Install, error) {
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].Root < found[j].Root })
 	return found, nil
+}
+
+// isSwapLeftover reports whether a directory is a temporary copy this tool
+// created while swapping bundles. Such a copy contains a full installation and
+// would otherwise be discovered as a second Antigravity.
+func isSwapLeftover(name string) bool {
+	lower := strings.ToLower(name)
+	return strings.HasSuffix(lower, ".gravity-old") ||
+		strings.HasPrefix(lower, ".gravity-restore-") ||
+		strings.HasPrefix(lower, ".gravity-stage-")
 }
 
 // findAntigravityExe matches the executable case-insensitively, because Windows
