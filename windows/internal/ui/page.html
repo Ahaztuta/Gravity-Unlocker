@@ -139,9 +139,17 @@ function render() {
   hero.style.borderColor = applied ? "rgba(52,199,89,.35)" : available ? "rgba(10,132,255,.35)" : "rgba(255,159,10,.35)";
 
   const noProfile = assessment.state === "noProfile";
-  primary.disabled = busy || !(available || noProfile);
-  primary.textContent = available ? "Пропатчить" : noProfile ? "Подготовить патч для этой версии" : "Проверить";
-  primary.onclick = available ? () => apply(false) : noProfile ? derive : load;
+  // Same case as on macOS: the client is the vendor's, but the profile was
+  // built from a different binary of the same version. Offer a rebuild instead
+  // of a dead end.
+  const originalSigned = install.signature && install.signature.status === "originalGoogle";
+  const staleProfile = assessment.state === "integrityFailure" && originalSigned;
+  primary.disabled = busy || !(available || noProfile || staleProfile);
+  primary.textContent = available ? "Пропатчить"
+    : noProfile ? "Подготовить патч для этой версии"
+    : staleProfile ? "Пересобрать патч под мой клиент"
+    : "Проверить";
+  primary.onclick = available ? () => apply(false) : (noProfile || staleProfile) ? derive : load;
   restore.hidden = state.backups.length === 0;
   restore.disabled = busy;
 

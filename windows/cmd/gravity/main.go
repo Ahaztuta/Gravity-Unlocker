@@ -16,7 +16,7 @@ import (
 	"gravityunlocker/internal/ui"
 )
 
-const version = "1.0.0-windows.3"
+const version = "1.0.0-windows.4"
 
 func main() {
 	if len(os.Args) < 2 {

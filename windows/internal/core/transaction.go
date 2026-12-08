@@ -78,6 +78,21 @@ func Apply(install Install, profiles []profile.Profile, store Store, env Env, op
 		return fail(ErrNoProfile)
 	}
 	rec.add("matchProfile", "completed", assessment.Profile)
+	if assessment.State == StateIntegrityFailure {
+		// A vendor-signed client that does not match the profile is not "changed
+		// by something else": the vendor rebuilds releases without changing the
+		// version number. Rebuild the profile from the file in front of us and
+		// carry on, instead of telling the user to reinstall.
+		signature, _ := env.VerifySignature(install.Executable)
+		if signature.Status == "originalGoogle" {
+			if derived, err := Derive(install, DeriveOptions{Literal: "ineligible", Replacement: "inexigible"}); err == nil {
+				profiles = []profile.Profile{derived.Profile}
+				assessment = Assess(install, profiles)
+				rec.add("rebuildProfile", "completed",
+					"the client is original; the profile described another build of "+install.Version)
+			}
+		}
+	}
 	if assessment.State == StateApplied {
 		rec.add("verifyOriginals", "skipped", "already applied")
 		rec.add("dryRun", "skipped", "nothing to do")

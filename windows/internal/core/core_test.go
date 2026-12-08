@@ -372,3 +372,34 @@ func TestLockBlocksWhileAlive(t *testing.T) {
 	}
 	again()
 }
+
+func TestApplyRebuildsProfileForOriginalClient(t *testing.T) {
+	install := makeInstall(t)
+	good := makeProfile(t, install)
+	// A profile that describes a different binary of the same version.
+	stale := good
+	stale.Targets = append([]profile.Target{}, good.Targets...)
+	stale.Targets[0].OriginalSHA256 = strings.Repeat("a", 64)
+	env := &fakeEnv{signature: "originalGoogle"}
+
+	report, err := Apply(install, []profile.Profile{stale}, Store{Root: t.TempDir()}, env, Options{Confirmed: true})
+	if err != nil {
+		t.Fatalf("a vendor-signed client must be repaired, not rejected: %v", err)
+	}
+	if !report.Applied {
+		t.Fatal("the patch was not applied")
+	}
+}
+
+func TestApplyRejectsStaleProfileForModifiedClient(t *testing.T) {
+	install := makeInstall(t)
+	good := makeProfile(t, install)
+	stale := good
+	stale.Targets = append([]profile.Target{}, good.Targets...)
+	stale.Targets[0].OriginalSHA256 = strings.Repeat("a", 64)
+	env := &fakeEnv{signature: "local"}
+
+	if _, err := Apply(install, []profile.Profile{stale}, Store{Root: t.TempDir()}, env, Options{Confirmed: true}); err == nil {
+		t.Fatal("a client that is no longer vendor-signed must not be repaired automatically")
+	}
+}
