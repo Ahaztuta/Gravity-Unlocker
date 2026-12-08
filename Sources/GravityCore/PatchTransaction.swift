@@ -392,7 +392,6 @@ public struct PatchTransaction: Sendable {
                 for target in pending where CodeSigner.hasMachOMagic(stage.appending(path: target.path)) {
                     let stagedURL = stage.appending(path: target.path)
                     try CodeSigner.signAdHoc(stagedURL, using: signingMetadata[target.path] ?? .none)
-                    produced[target.path] = try FileIntegrity.sha256(stagedURL)
                     resigned.append(target.path)
                 }
                 record(.signature, resigned.isEmpty ? .skipped : .completed,
@@ -408,6 +407,12 @@ public struct PatchTransaction: Sendable {
                 try CodeSigner.signBundleAdHoc(stage)
                 CodeSigner.stripQuarantine(stage)
                 record(.signature, .completed, "Bundle re-signed locally and quarantine cleared.")
+            }
+
+            // The bundle-level pass re-signs nested code again, so the bytes that
+            // will be installed are only final now.
+            for target in pending {
+                produced[target.path] = try FileIntegrity.sha256(stage.appending(path: target.path))
             }
 
             if configuration.verifySignatureAfterApply {

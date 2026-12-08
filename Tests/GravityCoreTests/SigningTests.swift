@@ -43,14 +43,17 @@ struct SigningTests {
         #expect(metadata.identifier?.isEmpty == false)
     }
 
-    @Test("Re-signing keeps the entitlements and the runtime flag")
+    @Test("Re-signing keeps the entitlements and drops the runtime flag on purpose")
     func keepsEntitlements() throws {
         let fixture = try makeSignedFixture()
         let binary = fixture.binary
         let before = CodeSigner.metadata(of: binary)
         try CodeSigner.signAdHoc(binary)
         let after = CodeSigner.metadata(of: binary)
-        #expect(after.runtime, "the hardened runtime flag was dropped")
+        // The flag is deliberately not copied: with it, dyld refuses every
+        // library that is not Apple's, and Electron aborts at startup. An ad-hoc
+        // signature has no team to match against.
+        #expect(after.runtime == false, "an ad-hoc signature must not claim the hardened runtime")
         #expect(after.entitlements == before.entitlements, "entitlements were dropped")
         #expect(after.identifier == before.identifier, "the code identifier changed")
     }

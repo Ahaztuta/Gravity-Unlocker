@@ -256,15 +256,20 @@ public enum CodeSigner {
 
     private static func sign(_ url: URL, metadata: Metadata) throws {
         var arguments = ["--force", "--sign", "-"]
-        if metadata.runtime { arguments += ["--options", "runtime"] }
+        // The hardened-runtime flag is deliberately NOT copied onto an ad-hoc
+        // signature. With it, dyld refuses every non-Apple library ("different
+        // Team IDs") and Electron's own codesign check aborts with
+        // `task_name_for_pid: failure`, so the app never starts. An ad-hoc
+        // signature has no team, and macOS cannot express "same team" for it.
         // `--identifier` rather than `--preserve-metadata=identifier`: a
         // throwaway copy has no signature to preserve, yet the checksum must
         // match the real file, and the identifier is part of it.
         if let identifier = metadata.identifier, !identifier.isEmpty {
             arguments += ["--identifier", identifier]
         }
+        let entitlements = metadata.entitlements
         var temporary: URL?
-        if let entitlements = metadata.entitlements {
+        if let entitlements = entitlements {
             let file = FileManager.default.temporaryDirectory
                 .appending(path: "gravity-entitlements-\(UUID().uuidString).plist")
             do {
@@ -316,6 +321,13 @@ public enum CodeSigner {
     }
 
     /// Every nested code object inside a bundle, deepest first.
+    /// Nested code objects to sign, deepest first.
+    ///
+    /// A `.framework` and a `.app` must be signed as a *bundle*, not by signing
+    /// the binary inside it: re-signing just the binary leaves the bundle's
+    /// resource seal describing the old bytes, and dyld then refuses to load the
+    /// framework ("Library not loaded: @rpath/Electron Framework.framework").
+    /// Only loose executables and dylibs are signed as files.
     private static func nestedComponents(of bundle: URL) -> [URL] {
         let contents = bundle.appending(path: "Contents")
         guard let enumerator = FileManager.default.enumerator(at: contents,
@@ -324,21 +336,19 @@ public enum CodeSigner {
         var candidates: [URL] = []
         for case let item as URL in enumerator {
             let name = item.lastPathComponent
-            if name.hasSuffix(".app") {
+            if name.hasSuffix(".app") || name.hasSuffix(".framework") || name.hasSuffix(".xpc") {
                 candidates.append(item)
                 enumerator.skipDescendants()
                 continue
             }
             guard let values = try? item.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
                   values.isRegularFile == true, values.isSymbolicLink != true else { continue }
-            if item.path.contains("/Contents/MacOS/"), item.deletingLastPathComponent().lastPathComponent == "MacOS" {
-                // The bundle's own executable is signed with the bundle.
-                if item.path.hasPrefix(bundle.path + "/Contents/MacOS/") { continue }
-            }
+            // A bundle's own executable is covered by signing the bundle.
+            if item.path.hasPrefix(bundle.path + "/Contents/MacOS/") { continue }
             if hasMachOMagic(item) { candidates.append(item) }
         }
-        // Deepest first: a helper's own contents before the helper, the helper
-        // before the bundle.
+        // Deepest first: helpers before the framework that contains them, the
+        // framework before the application.
         return candidates.sorted { $0.path.count > $1.path.count }
     }
 
