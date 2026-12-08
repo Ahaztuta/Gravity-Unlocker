@@ -89,7 +89,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
+          # The Windows workflow may have created the release first with a short
+          # placeholder, so the notes are always written here, where the real
+          # release text lives.
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" \
-            --title "Gravity Unlocker ${tag#v}" \
-            --notes-file RELEASE_NOTES.md
+            --title "Gravity Unlocker ${tag#v}" --notes-file RELEASE_NOTES.md
+          gh release edit "$tag" --title "Gravity Unlocker ${tag#v}" --notes-file RELEASE_NOTES.md
           gh release upload "$tag" dist/* --clobber
