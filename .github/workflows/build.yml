@@ -96,3 +96,6 @@ jobs:
             --title "Gravity Unlocker ${tag#v}" --notes-file RELEASE_NOTES.md
           gh release edit "$tag" --title "Gravity Unlocker ${tag#v}" --notes-file RELEASE_NOTES.md
           gh release upload "$tag" dist/* --clobber
+          # A release that lost its tag becomes a draft, and a draft is not
+          # downloadable. Publishing explicitly makes the assets public again.
+          gh release edit "$tag" --draft=false --latest

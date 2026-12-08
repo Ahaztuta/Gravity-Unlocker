@@ -25,7 +25,7 @@
 
 ### Windows
 
-**→ [GravityUnlocker-Windows.zip](https://github.com/Ahaztuta/Gravity-Unlocker/releases/latest/download/GravityUnlocker-Windows.zip)** (5,6 МБ)
+**→ [GravityUnlocker-Windows.zip](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-Windows.zip)** (5,6 МБ)
 
 1. Распакуйте архив в любую папку — установка не нужна.
 2. Запустите `start-panel.bat` — откроется панель в браузере (`127.0.0.1`, только этот компьютер).
