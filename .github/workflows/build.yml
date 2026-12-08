@@ -67,6 +67,7 @@ jobs:
             dist/GravityUnlocker-*.dmg
             dist/GravityUnlocker-*-macOS.zip
             dist/GravityUnlocker-*-macOS.tar.gz
+            dist/antipatch
             dist/SHA256SUMS
           if-no-files-found: error
       # Only the DMG is published: one link per platform is the whole point.
