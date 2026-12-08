@@ -121,6 +121,7 @@ antipatch doctor               # права, место, codesign, профил�
 swift build
 swift test                 # 102 теста
 Scripts/qa.sh              # матрица проверок и отчёт dist/qa/QA-REPORT.md
+Scripts/scenarios.sh       # воспроизведение отказов с поля на копии чистого клиента
 Scripts/build-release.sh   # DMG, ZIP, TAR, SHA-256
 ```
 
