@@ -41,9 +41,10 @@ type Server struct {
 }
 
 type installationView struct {
-	Install    core.Install    `json:"installation"`
-	Assessment core.Assessment `json:"assessment"`
-	Signature  core.Signature  `json:"signature"`
+	Install    core.Install      `json:"installation"`
+	Assessment core.Assessment   `json:"assessment"`
+	Signature  core.Signature    `json:"signature"`
+	Diagnosis  core.Diagnosis    `json:"diagnosis"`
 }
 
 type stateView struct {
@@ -52,6 +53,7 @@ type stateView struct {
 	Profiles      []string           `json:"profiles"`
 	Backups       []core.Manifest    `json:"backups"`
 	Notes         []string           `json:"notes"`
+	Diagnosis     core.Diagnosis     `json:"diagnosis"`
 }
 
 // New builds a server with a fresh token.
@@ -69,6 +71,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/state", s.handleState)
 	mux.HandleFunc("/api/apply", s.requireToken(s.handleApply))
 	mux.HandleFunc("/api/restore", s.requireToken(s.handleRestore))
+	mux.HandleFunc("/api/report", s.requireToken(s.handleReport))
 	mux.HandleFunc("/api/derive", s.requireToken(s.handleDerive))
 	return mux
 }
@@ -106,11 +109,22 @@ func (s *Server) installs() []core.Install {
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	view := stateView{Version: s.Version}
+	backups := s.backups()
 	for _, install := range s.installs() {
 		assessment := core.Assess(install, s.Profiles)
 		signature, _ := s.Env.VerifySignature(install.Executable)
+		backupCount := 0
+		for _, manifest := range backups {
+			if manifest.Root == install.Root {
+				backupCount++
+			}
+		}
 		view.Installations = append(view.Installations, installationView{
-			Install: install, Assessment: assessment, Signature: signature})
+			Install: install, Assessment: assessment, Signature: signature,
+			Diagnosis: core.Diagnose(&install, assessment, signature.Status, backupCount)})
+	}
+	if len(view.Installations) == 0 {
+		view.Diagnosis = core.Diagnose(nil, core.Assessment{}, "", 0)
 	}
 	for _, p := range s.Profiles {
 		view.Profiles = append(view.Profiles, p.ID)
@@ -202,6 +216,31 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	_ = s.Env.LaunchApp(install)
 	writeJSON(w, map[string]any{"changed": changed, "state": assessment.State,
 		"reasons": assessment.Reasons})
+}
+
+// handleReport returns a short text summary the person can paste into a chat.
+func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
+	backups := s.backups()
+	text := "Gravity Unlocker " + s.Version + "\n"
+	for _, install := range s.installs() {
+		assessment := core.Assess(install, s.Profiles)
+		signature, _ := s.Env.VerifySignature(install.Executable)
+		count := 0
+		for _, manifest := range backups {
+			if manifest.Root == install.Root {
+				count++
+			}
+		}
+		diagnosis := core.Diagnose(&install, assessment, signature.Status, count)
+		text += core.DiagnosisReport(s.Version, &install, assessment, signature, count, diagnosis)
+	}
+	if len(s.installs()) == 0 {
+		diagnosis := core.Diagnose(nil, core.Assessment{}, "", 0)
+		text += core.DiagnosisReport(s.Version, nil, core.Assessment{}, core.Signature{}, 0, diagnosis)
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(text))
 }
 
 type deriveRequest struct {

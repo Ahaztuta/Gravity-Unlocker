@@ -57,6 +57,7 @@
       <div>
         <h1 id="hero-title">Загрузка…</h1>
         <div class="sub" id="hero-sub">Проверяем установку Antigravity.</div>
+        <div class="sub" id="hero-action" style="font-size:13px;opacity:.85;margin-top:6px"></div>
       </div>
       <div class="pill" id="hero-pill"><span class="dot"></span><span id="pill-text">…</span></div>
     </div>
@@ -64,6 +65,7 @@
       <button class="primary" id="primary" disabled>Проверить</button>
       <button id="restore" hidden>Вернуть оригинал</button>
       <button id="refresh">Обновить</button>
+      <button id="copy-report">Скопировать отчёт</button>
     </div>
   </div>
 
@@ -125,18 +127,20 @@ function render() {
   }
 
   const assessment = install.assessment;
+  const diagnosis = install.diagnosis || {};
   const applied = assessment.state === "applied";
   const available = assessment.state === "available";
 
   const noProfileHint = assessment.state === "noProfile";
-  text(title, applied ? "Пропатчено" : available ? "Патч доступен" : noProfileHint ? "Нужен патч для этой версии" : "Патч не применён");
+  text(title, diagnosis.headline || (applied ? "Пропатчено" : available ? "Патч доступен" : noProfileHint ? "Нужен патч для этой версии" : "Патч не применён"));
+  text($("hero-action"), diagnosis.action || "");
   const originalSignedNow = install.signature && install.signature.status === "originalGoogle";
   const staleNow = assessment.state === "integrityFailure" && originalSignedNow;
-  text(sub, applied ? "Патч активен. Просто откройте Antigravity."
+  text(sub, diagnosis.explanation || (applied ? "Патч активен. Просто откройте Antigravity."
         : available ? "Клиент оригинальный, патч готов к применению."
         : noProfileHint ? "Соберём патч под вашу сборку. Antigravity не изменится."
         : staleNow ? "Клиент оригинальный, но профиль описывает другую сборку этой версии. Пересоберите патч."
-        : "Файлы не совпадают с патчем. Верните оригинал.");
+        : "Файлы не совпадают с патчем. Верните оригинал."));
   text(pillText, applied ? "Активно" : available ? "Готово" : "Изменено");
   icon.textContent = applied ? "✅" : available ? "🛡" : "⚠️";
   hero.style.borderColor = applied ? "rgba(52,199,89,.35)" : available ? "rgba(10,132,255,.35)" : "rgba(255,159,10,.35)";
@@ -147,7 +151,9 @@ function render() {
   // of a dead end.
   const originalSigned = install.signature && install.signature.status === "originalGoogle";
   const staleProfile = assessment.state === "integrityFailure" && originalSigned;
-  primary.disabled = busy || !(available || noProfile || staleProfile);
+  const canAct = diagnosis.canPatch || diagnosis.canDerive || available || noProfile || staleProfile;
+  primary.disabled = busy || !canAct;
+  restore.disabled = busy || (diagnosis.canRestore === false && !available && !applied && diagnosis.state !== undefined);
   primary.textContent = available ? "Пропатчить"
     : noProfile ? "Подготовить патч для этой версии"
     : staleProfile ? "Пересобрать патч под мой клиент"
@@ -245,7 +251,20 @@ async function restore() {
   await load();
 }
 
+async function copyReport() {
+  try {
+    const response = await fetch("/api/report", {method: "POST", headers: {"X-Gravity-Token": TOKEN}});
+    const text = await response.text();
+    await navigator.clipboard.writeText(text);
+    $("copy-report").textContent = "Скопировано";
+    setTimeout(() => { $("copy-report").textContent = "Скопировать отчёт"; }, 2000);
+  } catch (error) {
+    $("log").textContent = String(error);
+  }
+}
+
 $("refresh").onclick = load;
+$("copy-report").onclick = copyReport;
 $("restore").onclick = restore;
 load().catch(err => text($("hero-sub"), String(err)));
 </script>

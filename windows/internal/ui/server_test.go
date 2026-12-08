@@ -199,3 +199,27 @@ func TestDeriveRefusesModifiedClient(t *testing.T) {
 		t.Fatalf("a modified client must not produce a profile, got %d", recorder.Code)
 	}
 }
+
+func TestReportEndpointExplainsState(t *testing.T) {
+	server, _ := setup(t)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest("POST", "/api/report", nil)
+	request.Header.Set("X-Gravity-Token", server.Token)
+	server.Handler().ServeHTTP(recorder, request)
+	if recorder.Code != 200 {
+		t.Fatalf("report failed: %d", recorder.Code)
+	}
+	body := recorder.Body.String()
+	if !strings.Contains(body, "Gravity Unlocker") || !strings.Contains(body, "Что делать") {
+		t.Fatalf("report does not explain the state:\n%s", body)
+	}
+}
+
+func TestReportRequiresToken(t *testing.T) {
+	server, _ := setup(t)
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, httptest.NewRequest("POST", "/api/report", nil))
+	if recorder.Code == 200 {
+		t.Fatal("report must not be readable without the token")
+	}
+}
