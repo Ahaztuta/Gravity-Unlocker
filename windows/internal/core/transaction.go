@@ -119,6 +119,18 @@ func Apply(install Install, profiles []profile.Profile, store Store, env Env, op
 		}
 	}
 	rec.add("verifyOriginals", "completed", "all targets match the originals")
+	if selected.Verification.ExpectedSignature == "originalGoogle" {
+		signature, sigErr := env.VerifySignature(install.Executable)
+		if sigErr != nil {
+			rec.add("signature", "failed", sigErr.Error())
+			return fail(sigErr)
+		}
+		if signature.Status != "originalGoogle" {
+			rec.add("signature", "failed", "the installed client is not signed by the vendor")
+			return fail(errors.New("signature verification failed: the installed client is not signed by the vendor"))
+		}
+		rec.add("signature", "completed", "the installed client carries the vendor signature")
+	}
 
 	if opts.DryRun {
 		rec.add("dryRun", "completed", fmt.Sprintf("%d target(s): %s", len(selected.Targets), selected.ID))
@@ -145,6 +157,17 @@ func Apply(install Install, profiles []profile.Profile, store Store, env Env, op
 		return fail(err)
 	}
 	rec.add("quitApplication", "completed", "client is not running")
+
+	// A backup is only worth taking from a client that is still the vendor's.
+	// Otherwise "restore" would put back an already patched copy and the user
+	// would be stuck with a client that is neither original nor recognised.
+	if selected.Backup.Required {
+		signature, sigErr := env.VerifySignature(install.Executable)
+		if sigErr == nil && signature.Status != "originalGoogle" {
+			rec.add("backup", "failed", "the client is no longer signed by the vendor")
+			return fail(errors.New("backup refused: the client is already modified, so a copy of it would not be an original"))
+		}
+	}
 
 	manifest, err := store.Create(install)
 	if err != nil {
@@ -203,22 +226,6 @@ func Apply(install Install, profiles []profile.Profile, store Store, env Env, op
 		}
 	}
 	rec.add("verifyStaged", "completed", "expected checksums match")
-
-	signature := "unknown"
-	for _, target := range selected.Targets {
-		path := filepath.Join(stage, filepath.FromSlash(target.Path))
-		result, err := env.VerifySignature(path)
-		if err != nil {
-			rec.add("signature", "failed", err.Error())
-			return fail(err)
-		}
-		signature = result.Status
-		rec.add("signature", "completed", target.Path+": "+result.Status)
-	}
-	if selected.Verification.ExpectedSignature == "originalGoogle" && signature != "originalGoogle" {
-		rec.add("signature", "failed", "the signature is no longer Google's")
-		return fail(errors.New("signature verification failed: the bundle is no longer signed by Google"))
-	}
 
 	if err := env.ReplaceBundle(install.Root, stage); err != nil {
 		rec.add("replace", "failed", err.Error())

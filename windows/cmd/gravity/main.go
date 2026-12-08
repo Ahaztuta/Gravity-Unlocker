@@ -16,7 +16,7 @@ import (
 	"gravityunlocker/internal/ui"
 )
 
-const version = "1.0.0-windows.5"
+const version = "1.0.0-windows.6"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -358,6 +358,11 @@ func runProfile(args []string) int {
 	options := core.DeriveOptions{Literal: *literal, Replacement: *replacement, TargetPath: *target}
 	if *occurrences > 0 {
 		options.Occurrences = occurrences
+	}
+	if signature, sigErr := (sysenv.Env{}).VerifySignature(install.Executable); sigErr == nil &&
+		signature.Status != "originalGoogle" {
+		fmt.Fprintln(os.Stderr, "профиль строится только по неизменённому клиенту с подписью Google")
+		return 8
 	}
 	derived, err := core.Derive(install, options)
 	if err != nil {

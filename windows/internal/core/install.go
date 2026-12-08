@@ -188,6 +188,8 @@ func Describe(err error) string {
 	switch {
 	case errors.Is(err, ErrNoProfile):
 		return "Для этой версии Antigravity нет подходящего патча: нажмите «Подготовить патч для этой версии»."
+	case strings.Contains(err.Error(), "backup refused"):
+		return "Клиент уже изменён, поэтому копию оригинала снять нельзя. Верните оригинал или переустановите Antigravity."
 	case errors.Is(err, ErrIntegrity):
 		return "Файлы Antigravity не совпадают с патчем. Скорее всего, клиент обновился или уже был изменён. Верните оригинал и повторите."
 	case errors.Is(err, ErrConfirmationRequired):

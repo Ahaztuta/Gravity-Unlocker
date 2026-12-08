@@ -33,7 +33,9 @@ func (f *fakeEnv) Lock(Install) (func(), error) {
 func (f *fakeEnv) VerifySignature(string) (Signature, error) {
 	status := f.signature
 	if status == "" {
-		status = "unsigned"
+		// A pristine fixture carries the vendor signature; tests that need a
+		// modified client set this explicitly.
+		status = "originalGoogle"
 	}
 	return Signature{Status: status}, nil
 }
@@ -275,13 +277,14 @@ func TestRestoreRefusesBackupFromModifiedClient(t *testing.T) {
 	install := makeInstall(t)
 	p := makeProfile(t, install)
 	store := Store{Root: t.TempDir()}
-	env := &fakeEnv{signature: "local"}
+	env := &fakeEnv{signature: "originalGoogle"}
 	report, err := Apply(install, []profile.Profile{p}, store, env, Options{Confirmed: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The backup was taken from a client that no longer carries the vendor
-	// signature: restoring it would bring back a patched copy, not the original.
+	// After the patch the client is no longer the vendor's: restoring must not
+	// treat the copy as something it can verify against a Google signature.
+	env.signature = "local"
 	if _, err := store.Restore(report.BackupID, install, env, true); err == nil {
 		t.Fatal("expected restore to refuse a backup of a modified client")
 	}
@@ -401,5 +404,14 @@ func TestApplyRejectsStaleProfileForModifiedClient(t *testing.T) {
 
 	if _, err := Apply(install, []profile.Profile{stale}, Store{Root: t.TempDir()}, env, Options{Confirmed: true}); err == nil {
 		t.Fatal("a client that is no longer vendor-signed must not be repaired automatically")
+	}
+}
+
+func TestApplyRefusesBackupForModifiedClient(t *testing.T) {
+	install := makeInstall(t)
+	p := makeProfile(t, install)
+	env := &fakeEnv{signature: "local"}
+	if _, err := Apply(install, []profile.Profile{p}, Store{Root: t.TempDir()}, env, Options{Confirmed: true}); err == nil {
+		t.Fatal("expected the backup to be refused for a modified client")
 	}
 }

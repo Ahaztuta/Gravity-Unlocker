@@ -14,13 +14,18 @@ import (
 	"gravityunlocker/internal/profile"
 )
 
-type fakeEnv struct{}
+type fakeEnv struct{ signature string }
 
 func (fakeEnv) QuitApp(core.Install) error      { return nil }
 func (fakeEnv) LaunchApp(core.Install) error    { return nil }
 func (fakeEnv) Lock(core.Install) (func(), error) { return func() {}, nil }
-func (fakeEnv) VerifySignature(string) (core.Signature, error) {
-	return core.Signature{Status: "unsigned"}, nil
+func (f fakeEnv) VerifySignature(string) (core.Signature, error) {
+	// The fixture stands in for a pristine client; the derive guard and the
+	// backup guard both require the vendor signature.
+	if f.signature == "" {
+		return core.Signature{Status: "originalGoogle"}, nil
+	}
+	return core.Signature{Status: f.signature}, nil
 }
 func (fakeEnv) ReplaceBundle(current, staged string) error {
 	if err := os.Rename(current, current+".old"); err != nil {
@@ -176,5 +181,21 @@ func TestDeriveThroughHTTP(t *testing.T) {
 	}
 	if view.Installations[0].Assessment.State != "available" {
 		t.Fatalf("expected available after derive, got %s", view.Installations[0].Assessment.State)
+	}
+}
+
+func TestDeriveRefusesModifiedClient(t *testing.T) {
+	server, root := setup(t)
+	server.Profiles = nil
+	server.ProfilesDir = t.TempDir()
+	server.Env = fakeEnv{signature: "local"}
+
+	body, _ := json.Marshal(map[string]any{"root": root})
+	request := httptest.NewRequest("POST", "/api/derive", bytes.NewReader(body))
+	request.Header.Set("X-Gravity-Token", server.Token)
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, request)
+	if recorder.Code != 409 {
+		t.Fatalf("a modified client must not produce a profile, got %d", recorder.Code)
 	}
 }

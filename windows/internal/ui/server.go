@@ -222,6 +222,15 @@ func (s *Server) handleDerive(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
+	// A profile must describe the vendor's bytes. Deriving from an already
+	// modified client would produce a profile that no other machine can use and
+	// that hides the real state of this one.
+	if signature, sigErr := s.Env.VerifySignature(install.Executable); sigErr == nil &&
+		signature.Status != "originalGoogle" {
+		writeError(w, http.StatusConflict,
+			errors.New("профиль строится только по неизменённому клиенту с подписью Google. Верните оригинал и повторите"))
+		return
+	}
 	options := core.DeriveOptions{Literal: "ineligible", Replacement: "inexigible"}
 	if request.Literal != "" {
 		options.Literal = request.Literal

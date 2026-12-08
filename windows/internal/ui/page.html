@@ -130,9 +130,12 @@ function render() {
 
   const noProfileHint = assessment.state === "noProfile";
   text(title, applied ? "Пропатчено" : available ? "Патч доступен" : noProfileHint ? "Нужен патч для этой версии" : "Патч не применён");
+  const originalSignedNow = install.signature && install.signature.status === "originalGoogle";
+  const staleNow = assessment.state === "integrityFailure" && originalSignedNow;
   text(sub, applied ? "Патч активен. Просто откройте Antigravity."
         : available ? "Клиент оригинальный, патч готов к применению."
         : noProfileHint ? "Соберём патч под вашу сборку. Antigravity не изменится."
+        : staleNow ? "Клиент оригинальный, но профиль описывает другую сборку этой версии. Пересоберите патч."
         : "Файлы не совпадают с патчем. Верните оригинал.");
   text(pillText, applied ? "Активно" : available ? "Готово" : "Изменено");
   icon.textContent = applied ? "✅" : available ? "🛡" : "⚠️";
