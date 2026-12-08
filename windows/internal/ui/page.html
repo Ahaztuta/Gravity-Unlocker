@@ -97,12 +97,14 @@
 const TOKEN = "{{TOKEN}}";
 const $ = (id) => document.getElementById(id);
 let state = null;
+let busy = false;
 
 function text(el, value) { if (el) el.textContent = value; }
 
 async function load() {
   const response = await fetch("/api/state", {cache: "no-store"});
   state = await response.json();
+  busy = false;
   render();
 }
 
@@ -137,10 +139,11 @@ function render() {
   hero.style.borderColor = applied ? "rgba(52,199,89,.35)" : available ? "rgba(10,132,255,.35)" : "rgba(255,159,10,.35)";
 
   const noProfile = assessment.state === "noProfile";
-  primary.disabled = !(available || noProfile);
+  primary.disabled = busy || !(available || noProfile);
   primary.textContent = available ? "Пропатчить" : noProfile ? "Подготовить патч для этой версии" : "Проверить";
   primary.onclick = available ? () => apply(false) : noProfile ? derive : load;
   restore.hidden = state.backups.length === 0;
+  restore.disabled = busy;
 
   list.hidden = false;
   text($("root"), install.installation.root);
@@ -165,9 +168,12 @@ function signatureLabel(status) {
 }
 
 async function apply(dryRun) {
+  if (busy) return;
+  busy = true;
   const install = state.installations[0];
   const primary = $("primary");
   primary.disabled = true;
+  $("restore").disabled = true;
   primary.textContent = dryRun ? "Проверяем…" : "Патчим…";
   const response = await fetch("/api/apply", {
     method: "POST",
@@ -184,9 +190,12 @@ async function apply(dryRun) {
 }
 
 async function derive() {
+  if (busy) return;
+  busy = true;
   const install = state.installations[0];
   const primary = $("primary");
   primary.disabled = true;
+  $("restore").disabled = true;
   primary.textContent = "Готовим профиль…";
   const response = await fetch("/api/derive", {
     method: "POST",
@@ -203,9 +212,13 @@ async function derive() {
 }
 
 async function restore() {
+  if (busy) return;
   const install = state.installations[0];
   const backup = state.backups[0];
   if (!backup) return;
+  busy = true;
+  $("primary").disabled = true;
+  $("restore").disabled = true;
   const response = await fetch("/api/restore", {
     method: "POST",
     headers: {"Content-Type": "application/json", "X-Gravity-Token": TOKEN},

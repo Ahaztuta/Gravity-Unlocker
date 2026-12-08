@@ -612,7 +612,13 @@ final class AppCoordinator {
     private var store: BackupManager { BackupManager(root: URL(fileURLWithPath: backupPath)) }
 
     private func perform(_ operation: String, record: Bool = true, _ action: () async throws -> Void) async {
-        guard !busy else { return }
+        // Silently ignoring a click looks like a broken button. Say what is
+        // happening instead, the same way the Windows panel does.
+        guard !busy else {
+            notice = t("Another operation is still running. Wait for it to finish.",
+                       "Другая операция ещё выполняется. Дождитесь её завершения.")
+            return
+        }
         busy = true
         var succeeded = false
         do {

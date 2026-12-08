@@ -1,4 +1,4 @@
-# Gravity Unlocker 1.0.10
+# Gravity Unlocker 1.0.11
 
 Приложение для macOS: проверяет Google Antigravity, показывает состояние и аккуратно применяет патч — с резервной копией и возвратом в один клик. Плюс консольный патчер для Antigravity CLI (`agy`).
 
@@ -6,18 +6,18 @@
 
 ## Скачать
 
-### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.10/GravityUnlocker-1.0.10.dmg)
+### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.11/GravityUnlocker-1.0.11.dmg)
 
 DMG · macOS 14+ · Apple Silicon и Intel
 
-### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.10/GravityUnlocker-Windows.zip)
+### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.11/GravityUnlocker-Windows.zip)
 
 ZIP · Windows 10/11, 64-бит · распаковать и запустить
 
 ### Или одной командой в терминале
 
 ```sh
-curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.10/antipatch \
+curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.11/antipatch \
   && chmod +x /tmp/antipatch && /tmp/antipatch
 ```
 
@@ -28,6 +28,14 @@ curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releas
 3. Если macOS не даёт открыть: **правой кнопкой → Открыть → Открыть**.
 
 Сборка подписана локально, поэтому предупреждение при первом запуске ожидаемо. Приложению нужно разрешение **«Управление приложениями»** — оно спросится само при нажатии «Пропатчить».
+
+## Что нового в 1.0.11
+
+- **Windows: замок больше не «залипает» после операции.** Владелец обновляет метку каждые 20 секунд, брошенный замок снимается через 90 секунд (было 10 минут), удаление повторяется до 20 раз — антивирус часто держит папку ещё мгновение.
+- **Windows: кнопки блокируются на время операции.** Раньше «Вернуть оригинал» можно было нажать во время патча и получить «уже работает другая операция».
+- **Windows: возврат оригинала проверяет копию** и отказывает, если она снята с уже изменённого клиента; причина пишется текстом в панели.
+- **Windows: ожидание закрытия Antigravity и повтор переименования** — убирает «Access is denied» из-за ещё не отпущенных хэндлов.
+- **macOS: нажатие во время операции объясняется словами**, а не игнорируется молча.
 
 ## Что нового в 1.0.10
 

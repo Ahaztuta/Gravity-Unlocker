@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gravityunlocker/internal/profile"
 )
@@ -333,4 +334,41 @@ func TestDiscoverSkipsSwapLeftovers(t *testing.T) {
 			t.Fatalf("a leftover swap directory was discovered as an installation: %s", item.Root)
 		}
 	}
+}
+
+func TestLockIsReclaimedAfterStaleTimeout(t *testing.T) {
+	dir := t.TempDir()
+	key := "abc"
+	// An abandoned lock: created long ago, never refreshed.
+	path := filepath.Join(dir, key+".lock")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-5 * time.Minute)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := AcquireLock(dir, key, 90*time.Second)
+	if err != nil {
+		t.Fatalf("a stale lock must be reclaimed, got %v", err)
+	}
+	unlock()
+}
+
+func TestLockBlocksWhileAlive(t *testing.T) {
+	dir := t.TempDir()
+	key := "live"
+	unlock, err := AcquireLock(dir, key, 90*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcquireLock(dir, key, 90*time.Second); err == nil {
+		t.Fatal("a live lock must refuse a second operation")
+	}
+	unlock()
+	again, err := AcquireLock(dir, key, 90*time.Second)
+	if err != nil {
+		t.Fatalf("the lock was not released: %v", err)
+	}
+	again()
 }

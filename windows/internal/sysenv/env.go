@@ -31,7 +31,7 @@ func (e Env) lockDir() string {
 
 func (e Env) Lock(install core.Install) (func(), error) {
 	key := core.SHA256Bytes([]byte(strings.ToLower(install.Root)))[:16]
-	return core.AcquireLock(e.lockDir(), key, 10*time.Minute)
+	return core.AcquireLock(e.lockDir(), key, core.StaleAfter)
 }
 
 // QuitApp asks the client to close. A client that is not running is not an error.
