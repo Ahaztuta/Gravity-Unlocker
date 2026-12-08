@@ -18,6 +18,25 @@ ZIP · Windows 10/11, 64-бит · распаковать и запустить,
 
 Больше ничего скачивать не нужно. Все версии — на [странице релизов](https://github.com/Ahaztuta/Gravity-Unlocker/releases).
 
+---
+
+## Самый простой способ: одна команда в терминале
+
+Без приложения и без кликов — вставьте в Терминал:
+
+```sh
+curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.9/antipatch \
+  && chmod +x /tmp/antipatch && /tmp/antipatch
+```
+
+Она сама найдёт Antigravity и Antigravity CLI, покажет их состояние, сохранит копии оригиналов и пропатчит то, что нужно. Вернуть всё назад:
+
+```sh
+/tmp/antipatch restore
+```
+
+Если предпочитаете двойной клик — ставьте DMG выше, результат тот же.
+
 ## Установка
 
 1. Откройте `GravityUnlocker-1.0.8.dmg`.

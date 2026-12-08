@@ -1,4 +1,5 @@
 import Foundation
+import GravityCore
 
 /// `antipatch` — the terminal patcher for Antigravity CLI (`agy`).
 ///
@@ -29,7 +30,7 @@ struct Failure: Error {
 struct AntiPatch {
     static func main() async {
         do {
-            let code = try run(Array(CommandLine.arguments.dropFirst()))
+            let code = try await run(Array(CommandLine.arguments.dropFirst()))
             Foundation.exit(code.rawValue)
         } catch let failure as Failure {
             if !failure.message.isEmpty {
@@ -125,10 +126,10 @@ struct AntiPatch {
 
     // MARK: - Dispatch
 
-    private static func run(_ arguments: [String]) throws -> Exit {
+    private static func run(_ arguments: [String]) async throws -> Exit {
         let parsed = try parse(arguments)
         switch parsed.command {
-        case "summary": return summary(parsed)
+        case "summary": return try await runAll(apply: true, parsed: parsed)
         case "version":
             print("antipatch \(Version.current)")
             return .ok
@@ -194,6 +195,82 @@ struct AntiPatch {
 
     // MARK: - Commands
 
+    /// The whole point of the tool: one command, no flags, everything patched.
+    private static func runAll(apply: Bool, parsed: Arguments) async throws -> Exit {
+        print("antipatch \(Version.current)")
+        var catalog = ProfileCatalog.load()
+        let apps = AppEngine.find()
+        var cliTarget: CLITarget?
+        if let found = Discovery.find().first { cliTarget = found }
+
+        guard !apps.isEmpty || cliTarget != nil else {
+            print("Ни Antigravity, ни Antigravity CLI не найдены.")
+            return .notFound
+        }
+
+        var plan: [(name: String, detail: String, action: () async throws -> String)] = []
+
+        for app in apps {
+            guard let found = try? AppEngine.inspect(app, catalog: catalog) else { continue }
+            let state = AppEngine.describe(found.status.state)
+            print("  \(app.name) \(app.version) — \(state)")
+            if AppEngine.needsPatch(found.status.state) {
+                plan.append((app.name, "\(app.version)", {
+                    try AppEngine.ensureProfile(found, catalog: &catalog, literal: "ineligible",
+                                                replacement: "inexigible")
+                    let report = try await AppEngine.apply(found, catalog: catalog,
+                                                           relaunch: !parsed.flags.contains("--no-relaunch"))
+                    return report.message
+                }))
+            }
+        }
+
+        if let cli = cliTarget {
+            let inspection = Engine.inspect(cli)
+            print("  Antigravity CLI \(cli.version) — \(stateName(inspection.state))")
+            if inspection.state == .original {
+                plan.append(("Antigravity CLI", cli.version, {
+                    let profile: CLIProfile
+                    if let known = inspection.profile {
+                        profile = known
+                    } else {
+                        profile = try Engine.derive(cli, from: "ineligible", to: "inexigible")
+                        _ = try Engine.save(profile)
+                    }
+                    let result = try Engine.apply(cli, profile: profile, confirmed: true,
+                                                  sign: true, smokeTest: true)
+                    return result.message
+                }))
+            }
+        }
+
+        print("")
+        guard !plan.isEmpty else {
+            print("Всё уже пропатчено. Вернуть оригинал: antipatch restore")
+            return .ok
+        }
+        guard apply else { return .ok }
+
+        let names = plan.map(\.name).joined(separator: " и ")
+        if !parsed.flags.contains("--yes") {
+            guard confirm("Пропатчить \(names)? Оригиналы сохранятся в копии.") else {
+                throw Failure(code: .usage, message: "Без подтверждения не меняю. Добавьте --yes.")
+            }
+        }
+
+        var failures = 0
+        for step in plan {
+            do {
+                let message = try await step.action()
+                print("  ✓ \(step.name): \(message)")
+            } catch {
+                failures += 1
+                print("  ✗ \(step.name): \(error.localizedDescription)")
+            }
+        }
+        return failures == 0 ? .ok : .operationFailed
+    }
+
     private static func summary(_ parsed: Arguments) -> Exit {
         print("antipatch \(Version.current) — Antigravity CLI")
         let found = Discovery.find()
@@ -225,6 +302,20 @@ struct AntiPatch {
     }
 
     private static func status(_ parsed: Arguments) throws -> Exit {
+        if parsed.values["--path"] == nil {
+            print("antipatch \(Version.current)")
+            let catalog = ProfileCatalog.load()
+            for app in AppEngine.find() {
+                if let found = try? AppEngine.inspect(app, catalog: catalog) {
+                    print("  \(app.name) \(app.version) — \(AppEngine.describe(found.status.state))")
+                }
+            }
+            if let cli = Discovery.find().first {
+                let inspection = Engine.inspect(cli)
+                print("  Antigravity CLI \(cli.version) — \(stateName(inspection.state))")
+            }
+            return .ok
+        }
         let target = try self.target(parsed)
         let inspection = Engine.inspect(target)
         if parsed.flags.contains("--json") {
@@ -406,6 +497,9 @@ struct AntiPatch {
     }
 
     private static func restore(_ parsed: Arguments) throws -> Exit {
+        if parsed.values["--path"] == nil, parsed.positionals.isEmpty {
+            return try restoreEverything(parsed)
+        }
         let path: String
         if let explicit = parsed.values["--path"] {
             path = URL(fileURLWithPath: (explicit as NSString).expandingTildeInPath).path
@@ -439,6 +533,45 @@ struct AntiPatch {
         try Engine.restore(backup, to: url)
         print("Оригинал восстановлен: \(path)")
         return .ok
+    }
+
+    /// Puts back every original it can find: the desktop app and the CLI.
+    private static func restoreEverything(_ parsed: Arguments) throws -> Exit {
+        var failures = 0
+        for app in AppEngine.find() {
+            guard let found = try? AppEngine.inspect(app, catalog: ProfileCatalog.load()) else { continue }
+            guard found.status.state != .original else { continue }
+            if !parsed.flags.contains("--yes") {
+                guard confirm("Вернуть оригинал \(app.name) \(app.version)?") else {
+                    throw Failure(code: .usage, message: "Без подтверждения не восстанавливаю. Добавьте --yes.")
+                }
+            }
+            do {
+                let changed = try AppEngine.restoreLatest(app)
+                print("  ✓ \(app.name): " + (changed ? "оригинал восстановлен" : "уже оригинал"))
+            } catch {
+                failures += 1
+                print("  ✗ \(app.name): \(error.localizedDescription)")
+            }
+        }
+        if let cli = Discovery.find().first {
+            let available = Engine.backups(for: cli.url.path)
+            if !available.isEmpty, Engine.inspect(cli).state == .patched {
+                if !parsed.flags.contains("--yes") {
+                    guard confirm("Вернуть оригинал Antigravity CLI \(cli.version)?") else {
+                        throw Failure(code: .usage, message: "Без подтверждения не восстанавливаю. Добавьте --yes.")
+                    }
+                }
+                do {
+                    try Engine.restore(available[0], to: cli.url)
+                    print("  ✓ Antigravity CLI: оригинал восстановлен")
+                } catch {
+                    failures += 1
+                    print("  ✗ Antigravity CLI: \(error.localizedDescription)")
+                }
+            }
+        }
+        return failures == 0 ? .ok : .operationFailed
     }
 
     private static func backups(_ parsed: Arguments) throws -> Exit {
@@ -501,6 +634,6 @@ struct AntiPatch {
     }
 
     enum Version {
-        static let current = "1.0.8"
+        static let current = "1.0.9"
     }
 }

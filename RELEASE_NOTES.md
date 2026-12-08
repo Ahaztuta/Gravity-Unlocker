@@ -1,16 +1,23 @@
-# Gravity Unlocker 1.0.8
+# Gravity Unlocker 1.0.9
 
 Приложение для macOS: проверяет Google Antigravity, показывает состояние и аккуратно применяет патч — с резервной копией и возвратом в один клик. Плюс консольный патчер для Antigravity CLI (`agy`).
 
 ## Скачать
 
-### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-1.0.8.dmg)
+### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.9/GravityUnlocker-1.0.9.dmg)
 
 DMG · macOS 14+ · Apple Silicon и Intel
 
-### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.8/GravityUnlocker-Windows.zip)
+### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.9/GravityUnlocker-Windows.zip)
 
 ZIP · Windows 10/11, 64-бит · распаковать и запустить
+
+### Или одной командой в терминале
+
+```sh
+curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.9/antipatch \
+  && chmod +x /tmp/antipatch && /tmp/antipatch
+```
 
 ## Установка
 
@@ -19,6 +26,12 @@ ZIP · Windows 10/11, 64-бит · распаковать и запустить
 3. Если macOS не даёт открыть: **правой кнопкой → Открыть → Открыть**.
 
 Сборка подписана локально, поэтому предупреждение при первом запуске ожидаемо. Приложению нужно разрешение **«Управление приложениями»** — оно спросится само при нажатии «Пропатчить».
+
+## Что нового в 1.0.9
+
+- `antipatch` без аргументов патчит всё, что нашёл: и приложение Antigravity, и Antigravity CLI. Одна команда, копии оригиналов, отчёт.
+- `antipatch restore` без аргументов возвращает оригиналы обоих.
+- `antipatch status` показывает состояние обоих одной строкой на каждый.
 
 ## Что нового в 1.0.8
 

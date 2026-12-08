@@ -93,6 +93,7 @@ jobs:
         run: |
           mkdir -p upload
           cp dist/GravityUnlocker-*.dmg upload/
+          cp dist/antipatch upload/
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
