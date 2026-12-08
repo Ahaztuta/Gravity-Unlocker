@@ -1,4 +1,4 @@
-# Gravity Unlocker 1.0.11
+# Gravity Unlocker 1.0.12
 
 Приложение для macOS: проверяет Google Antigravity, показывает состояние и аккуратно применяет патч — с резервной копией и возвратом в один клик. Плюс консольный патчер для Antigravity CLI (`agy`).
 
@@ -6,18 +6,18 @@
 
 ## Скачать
 
-### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.11/GravityUnlocker-1.0.11.dmg)
+### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.12/GravityUnlocker-1.0.12.dmg)
 
 DMG · macOS 14+ · Apple Silicon и Intel
 
-### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.11/GravityUnlocker-Windows.zip)
+### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.12/GravityUnlocker-Windows.zip)
 
 ZIP · Windows 10/11, 64-бит · распаковать и запустить
 
 ### Или одной командой в терминале
 
 ```sh
-curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.11/antipatch \
+curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.12/antipatch \
   && chmod +x /tmp/antipatch && /tmp/antipatch
 ```
 
@@ -29,7 +29,14 @@ curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releas
 
 Сборка подписана локально, поэтому предупреждение при первом запуске ожидаемо. Приложению нужно разрешение **«Управление приложениями»** — оно спросится само при нажатии «Пропатчить».
 
-## Что нового в 1.0.11
+## Что нового в 1.0.12
+
+- **Исправлена причина «патч применён, но аккаунт не настраивается».** Локальная переподпись срезала entitlements и флаг hardened runtime: приложение теряло доступ к своему токену в Keychain и уходило в повторный вход. Теперь подпись сохраняет `allow-jit`, автоматизацию, камеру, микрофон и runtime.
+- Вложенные компоненты подписываются до пакета, каждый со своими entitlements.
+- Профиль, собранный кнопкой «Подготовить патч», теперь точно предсказывает итоговую подпись.
+- Три новых теста на подпись; всего 105.
+
+## Что нового в 1.0.12
 
 - **Windows: замок больше не «залипает» после операции.** Владелец обновляет метку каждые 20 секунд, брошенный замок снимается через 90 секунд (было 10 минут), удаление повторяется до 20 раз — антивирус часто держит папку ещё мгновение.
 - **Windows: кнопки блокируются на время операции.** Раньше «Вернуть оригинал» можно было нажать во время патча и получить «уже работает другая операция».

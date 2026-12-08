@@ -10,11 +10,11 @@
 
 ## Скачать
 
-### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.11/GravityUnlocker-1.0.11.dmg)
+### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.12/GravityUnlocker-1.0.12.dmg)
 
 DMG · macOS 14 или новее · Apple Silicon и Intel
 
-### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.11/GravityUnlocker-Windows.zip)
+### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.12/GravityUnlocker-Windows.zip)
 
 ZIP · Windows 10/11, 64-бит · распаковать и запустить, установка не нужна
 
@@ -27,7 +27,7 @@ ZIP · Windows 10/11, 64-бит · распаковать и запустить,
 Без приложения и без кликов — вставьте в Терминал:
 
 ```sh
-curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.11/antipatch \
+curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.12/antipatch \
   && chmod +x /tmp/antipatch && /tmp/antipatch
 ```
 
@@ -41,7 +41,7 @@ curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releas
 
 ## Установка
 
-1. Откройте `GravityUnlocker-1.0.11.dmg`.
+1. Откройте `GravityUnlocker-1.0.12.dmg`.
 2. Двойной клик по **«Установить Gravity Unlocker.command»** — приложение скопируется в «Программы», карантин снимется, приложение запустится.
 3. Если macOS не даёт открыть файл: **правой кнопкой → Открыть → Открыть**.
 

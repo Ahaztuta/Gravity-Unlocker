@@ -180,7 +180,7 @@ public enum ProfileDeriver {
         let mode = (try? FileManager.default.attributesOfItem(atPath: original.path)[.posixPermissions] as? NSNumber)?.intValue
         try FileManager.default.setAttributes([.posixPermissions: mode ?? 0o755], ofItemAtPath: temporary.path)
         do {
-            try CodeSigner.signAdHoc(temporary)
+            try CodeSigner.signAdHoc(temporary, using: CodeSigner.metadata(of: original))
         } catch {
             throw DerivationError.signingFailed(error.localizedDescription)
         }

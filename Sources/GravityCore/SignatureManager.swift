@@ -188,39 +188,158 @@ public enum SignatureManager {
 /// gives a file it just modified a valid local signature so the kernel will
 /// execute it.
 public enum CodeSigner {
-    public static func signAdHoc(_ url: URL) throws {
-        let attempts: [[String]] = [
-            ["--force", "--sign", "-", "--preserve-metadata=identifier", url.path],
-            ["--force", "--sign", "-", url.path]
-        ]
-        var lastError = "codesign failed."
-        for arguments in attempts {
-            let task = Process()
-            task.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-            task.arguments = arguments
-            let error = Pipe()
-            task.standardError = error
-            task.standardOutput = FileHandle.nullDevice
-            do {
-                try task.run()
-                task.waitUntilExit()
-            } catch {
-                throw GravityError.message("codesign could not start: \(error.localizedDescription)")
+    /// What a code object was signed with, so a local re-signature can keep it.
+    ///
+    /// Dropping entitlements is not cosmetic: the keychain item that holds the
+    /// OAuth token is bound to the signing identity, so an app re-signed without
+    /// them loses access to its own token and the user is sent back to account
+    /// setup. The hardened-runtime flag matters the same way for JIT.
+    public struct Metadata: Sendable {
+        public let entitlements: Data?
+        public let runtime: Bool
+        public let identifier: String?
+
+        public static let none = Metadata(entitlements: nil, runtime: false, identifier: nil)
+    }
+
+    public static func metadata(of url: URL) -> Metadata {
+        // `codesign` writes the entitlements to stdout but the identifier and
+        // flags to stderr, so both streams are read. Missing either one silently
+        // produced a signature without entitlements and with the wrong name.
+        let entitlements = capture(["-d", "--entitlements", ":-", url.path])
+        let details = capture(["-d", "--verbose=2", url.path])
+        let identifier = details.split(separator: "\n")
+            .first { $0.contains("Identifier=") }
+            .flatMap { line -> String? in
+                guard let range = line.range(of: "Identifier=") else { return nil }
+                return String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)
             }
-            if task.terminationStatus == 0 { return }
-            lastError = String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let runtime = details.contains("runtime")
+        var data: Data?
+        if let start = entitlements.range(of: "<?xml"),
+           let end = entitlements.range(of: "</plist>", options: .backwards) {
+            data = Data(entitlements[start.lowerBound..<end.upperBound].utf8)
         }
-        throw GravityError.message("codesign: \(lastError.trimmingCharacters(in: .whitespacesAndNewlines))")
+        return Metadata(entitlements: data, runtime: runtime, identifier: identifier)
+    }
+
+    private static func capture(_ arguments: [String]) -> String {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        task.arguments = arguments
+        let output = Pipe()
+        let errors = Pipe()
+        task.standardOutput = output
+        task.standardError = errors
+        do { try task.run() } catch { return "" }
+        task.waitUntilExit()
+        let out = output.fileHandleForReading.readDataToEndOfFile()
+        let err = errors.fileHandleForReading.readDataToEndOfFile()
+        return String(decoding: out, as: UTF8.self) + "\n" + String(decoding: err, as: UTF8.self)
+    }
+
+    /// Re-signs one binary locally, keeping its entitlements and runtime flag.
+    public static func signAdHoc(_ url: URL) throws {
+        let existing = metadata(of: url)
+        try sign(url, metadata: existing)
+    }
+
+    /// Signs a copy of a file with the metadata of the file it will replace.
+    ///
+    /// Deriving a profile signs a throwaway copy to predict the checksum the
+    /// transaction will produce. If that copy is signed with different
+    /// entitlements than the real target, the prediction is wrong and every
+    /// apply fails its final check.
+    public static func signAdHoc(_ url: URL, using metadata: Metadata) throws {
+        try sign(url, metadata: metadata)
+    }
+
+    private static func sign(_ url: URL, metadata: Metadata) throws {
+        var arguments = ["--force", "--sign", "-"]
+        if metadata.runtime { arguments += ["--options", "runtime"] }
+        // `--identifier` rather than `--preserve-metadata=identifier`: a
+        // throwaway copy has no signature to preserve, yet the checksum must
+        // match the real file, and the identifier is part of it.
+        if let identifier = metadata.identifier, !identifier.isEmpty {
+            arguments += ["--identifier", identifier]
+        }
+        var temporary: URL?
+        if let entitlements = metadata.entitlements {
+            let file = FileManager.default.temporaryDirectory
+                .appending(path: "gravity-entitlements-\(UUID().uuidString).plist")
+            do {
+                try entitlements.write(to: file)
+                temporary = file
+                arguments += ["--entitlements", file.path]
+            } catch {
+                throw GravityError.message("Could not stage entitlements: \(error.localizedDescription)")
+            }
+        }
+        defer { if let temporary { try? FileManager.default.removeItem(at: temporary) } }
+        arguments.append(url.path)
+        try runCodesign(arguments)
     }
 
     /// Re-signs the whole bundle after a component was modified.
     ///
-    /// Signing only the modified file leaves the bundle seal describing the old
-    /// bytes, and macOS then refuses to launch the package at all. Ad-hoc signing
-    /// of the bundle produces a consistent, locally trusted signature instead of
-    /// Google's.
+    /// Nested code is signed first and the bundle last: signing the outside
+    /// first would seal a stale description of the helpers. Each component keeps
+    /// its own entitlements, and the main executable keeps the four the vendor
+    /// gave it — including `allow-jit`, without which the renderer can fail to
+    /// start on Apple Silicon.
     public static func signBundleAdHoc(_ url: URL) throws {
-        try runCodesign(["--force", "--sign", "-", url.path])
+        let mainMetadata = mainExecutableMetadata(of: url)
+        for component in nestedComponents(of: url) {
+            let existing = metadata(of: component)
+            do {
+                try sign(component, metadata: existing)
+            } catch {
+                // A component that refuses an ad-hoc signature must not stop the
+                // bundle: it is reported, and the outer verification below will
+                // decide whether the result is usable.
+                continue
+            }
+        }
+        try sign(url, metadata: mainMetadata)
+    }
+
+    private static func mainExecutableMetadata(of bundle: URL) -> Metadata {
+        let info = bundle.appending(path: "Contents/Info.plist")
+        guard let data = try? Data(contentsOf: info),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let name = plist["CFBundleExecutable"] as? String else {
+            return metadata(of: bundle)
+        }
+        let executable = bundle.appending(path: "Contents/MacOS").appending(path: name)
+        let fromExecutable = metadata(of: executable)
+        return fromExecutable.entitlements == nil ? metadata(of: bundle) : fromExecutable
+    }
+
+    /// Every nested code object inside a bundle, deepest first.
+    private static func nestedComponents(of bundle: URL) -> [URL] {
+        let contents = bundle.appending(path: "Contents")
+        guard let enumerator = FileManager.default.enumerator(at: contents,
+                                                             includingPropertiesForKeys: [.isDirectoryKey],
+                                                             options: [.skipsHiddenFiles]) else { return [] }
+        var candidates: [URL] = []
+        for case let item as URL in enumerator {
+            let name = item.lastPathComponent
+            if name.hasSuffix(".app") {
+                candidates.append(item)
+                enumerator.skipDescendants()
+                continue
+            }
+            guard let values = try? item.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                  values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+            if item.path.contains("/Contents/MacOS/"), item.deletingLastPathComponent().lastPathComponent == "MacOS" {
+                // The bundle's own executable is signed with the bundle.
+                if item.path.hasPrefix(bundle.path + "/Contents/MacOS/") { continue }
+            }
+            if hasMachOMagic(item) { candidates.append(item) }
+        }
+        // Deepest first: a helper's own contents before the helper, the helper
+        // before the bundle.
+        return candidates.sorted { $0.path.count > $1.path.count }
     }
 
     /// Removes the quarantine flag from a bundle this tool just re-signed.

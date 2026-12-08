@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import GravityCore
 
 /// A standalone command-line program this tool can patch.
 ///
@@ -376,14 +377,18 @@ enum Engine {
         steps.append("backup: \(backup.id)")
 
         let directory = target.url.deletingLastPathComponent()
+        // Read the signature metadata while the file is still the original: once
+        // its bytes change, codesign reports nothing and the copy would lose the
+        // entitlements the binary was built with.
+        let signingMetadata = CodeSigner.metadata(of: target.url)
         let temporary = directory.appending(path: ".\(target.url.lastPathComponent).antipatch-\(UUID().uuidString)")
         try patched.write(to: temporary, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: backup.mode], ofItemAtPath: temporary.path)
         steps.append("stage: \(temporary.path)")
 
         if sign {
-            try signAdHoc(temporary)
-            steps.append("sign: локальная подпись")
+            try CodeSigner.signAdHoc(temporary, using: signingMetadata)
+            steps.append("sign: локальная подпись с сохранением entitlements")
         }
         if smokeTest {
             guard let output = Discovery.run(temporary, ["--version"]), output.contains(target.version) else {
@@ -413,23 +418,6 @@ enum Engine {
         steps.append("verify: \(check.markerCount) маркеров")
         return Result(changed: true, backup: backup, steps: steps,
                       message: "Патч применён: \(target.url.path) (\(target.version))")
-    }
-
-    static func signAdHoc(_ url: URL) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-        process.arguments = ["--force", "--sign", "-", url.path]
-        let error = Pipe()
-        process.standardError = error
-        process.standardOutput = FileHandle.nullDevice
-        do { try process.run() } catch {
-            throw CLIPatchError.message("codesign не запустился: \(error.localizedDescription)")
-        }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            let text = String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            throw CLIPatchError.message("codesign: \(text.trimmingCharacters(in: .whitespacesAndNewlines))")
-        }
     }
 
     static func restore(_ backup: Backup, to path: URL) throws {

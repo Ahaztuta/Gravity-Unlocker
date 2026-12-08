@@ -356,6 +356,16 @@ public struct PatchTransaction: Sendable {
             }
             try BundleOperations.copy(current.url, to: stage)
             record(.stage, .completed, "Staged \(pending.count) file(s) in \(stage.lastPathComponent).")
+
+            // Read what each target was signed with *before* rewriting it. Once
+            // the bytes change, the signature no longer validates and codesign
+            // reports no entitlements, which would silently downgrade the local
+            // signature and break the keychain identity the app relies on.
+            var signingMetadata: [String: CodeSigner.Metadata] = [:]
+            for target in pending {
+                signingMetadata[target.path] = CodeSigner.metadata(of: current.url.appending(path: target.path))
+            }
+
             for target in pending {
                 try Self.apply(target, in: stage)
             }
@@ -376,10 +386,13 @@ public struct PatchTransaction: Sendable {
             }
             record(.verifyStaged, .completed, "Expected checksums match for \(profile.targets.count) target(s).")
 
+            var produced: [String: String] = [:]
             if configuration.resignAfterPatch {
                 var resigned: [String] = []
                 for target in pending where CodeSigner.hasMachOMagic(stage.appending(path: target.path)) {
-                    try CodeSigner.signAdHoc(stage.appending(path: target.path))
+                    let stagedURL = stage.appending(path: target.path)
+                    try CodeSigner.signAdHoc(stagedURL, using: signingMetadata[target.path] ?? .none)
+                    produced[target.path] = try FileIntegrity.sha256(stagedURL)
                     resigned.append(target.path)
                 }
                 record(.signature, resigned.isEmpty ? .skipped : .completed,
@@ -446,15 +459,29 @@ public struct PatchTransaction: Sendable {
             committed = true
             record(.commit, .completed, "Bundles exchanged atomically.")
 
-            // 13. Prove the live bundle now matches the profile. A re-signed
-            // Mach-O carries a signature blob, so either checksum is accepted.
+            // 13. Prove the live bundle is exactly what was prepared. The
+            // signature blob makes a re-signed file differ from the profile's
+            // pre-signature checksum, and a profile derived by an older build may
+            // carry a different signed checksum; what matters is that the bytes
+            // installed are the bytes that were verified and signed.
             for target in profile.targets {
                 let live = try FileIntegrity.sha256(current.url.appending(path: target.path))
-                guard target.acceptedHashes.contains(live) else {
-                    throw GravityError.message("Final verification failed for \(target.path).")
+                if let expected = produced[target.path] {
+                    guard live == expected else {
+                        throw GravityError.message("Final verification failed for \(target.path).")
+                    }
+                } else {
+                    guard target.acceptedHashes.contains(live) else {
+                        throw GravityError.message("Final verification failed for \(target.path).")
+                    }
                 }
             }
             record(.verifyFinal, .completed, "Live bundle matches every expected checksum.")
+            if !produced.isEmpty {
+                // Keep the derived profile honest: its signed checksum is what
+                // the next status check compares against.
+                ProfileStore.recordSignedHashes(produced, profileID: profile.id)
+            }
 
             if configuration.failAfterCommitForTesting {
                 throw GravityError.message("Injected failure after commit (test only).")
