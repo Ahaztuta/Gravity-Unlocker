@@ -98,17 +98,26 @@ public enum InstallationLock {
         return directory.appending(path: name)
     }
 
+    /// How long a second attempt waits before it is told the installation is
+    /// busy. `flock` is per file, not per descriptor, so a descriptor that was
+    /// closed microseconds ago by another task in the same process can still be
+    /// visible for an instant. The wait is short and bounded: a real concurrent
+    /// operation is still refused, it just takes 200 ms instead of 0.
+    static let acquireAttempts = 6
+    static let acquireDelayMicroseconds: useconds_t = 40_000
+
     /// Acquires the lock and returns the descriptor. The caller must close it.
     public static func acquire(_ app: Installation) throws -> Int32 {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        let descriptor = open(path(for: app).path, O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_RDWR, 0o600)
-        guard descriptor >= 0 else { throw GravityError.message("Could not open the installation lock.") }
-        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+        for attempt in 1...acquireAttempts {
+            let descriptor = open(path(for: app).path, O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_RDWR, 0o600)
+            guard descriptor >= 0 else { throw GravityError.message("Could not open the installation lock.") }
+            if flock(descriptor, LOCK_EX | LOCK_NB) == 0 { return descriptor }
             close(descriptor)
-            throw GravityError.message("Another operation is using this installation.")
+            if attempt < acquireAttempts { usleep(acquireDelayMicroseconds) }
         }
-        return descriptor
+        throw GravityError.message("Another operation is using this installation.")
     }
 
     /// Async variant: the descriptor stays open across `await`, which is what
@@ -123,12 +132,8 @@ public enum InstallationLock {
     public static func withLock<T>(_ app: Installation, _ body: () throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        let descriptor = open(path(for: app).path, O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_RDWR, 0o600)
-        guard descriptor >= 0 else { throw GravityError.message("Could not open the installation lock.") }
+        let descriptor = try acquire(app)
         defer { close(descriptor) }
-        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
-            throw GravityError.message("Another operation is using this installation.")
-        }
         return try body()
     }
 }
