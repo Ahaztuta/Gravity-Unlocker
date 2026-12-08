@@ -2,6 +2,8 @@
 
 Приложение для macOS: проверяет Google Antigravity, показывает состояние и аккуратно применяет патч — с резервной копией и возвратом в один клик. Плюс консольный патчер для Antigravity CLI (`agy`).
 
+> ⚠️ **Учебный проект, не продукт Google.** Не связан с Google и не одобрен им. Устанавливаете и запускаете **на свой риск** и по своему решению. Программа изменяет файлы стороннего приложения; перед установкой прочитайте [DISCLAIMER.md](https://github.com/Ahaztuta/Gravity-Unlocker/blob/main/DISCLAIMER.md).
+
 ## Скачать
 
 ### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.9/GravityUnlocker-1.0.9.dmg)
