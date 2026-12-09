@@ -12,17 +12,26 @@
 
 ---
 
-## Скачать
+## Какое ограничение снимает патч
 
-### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.20/GravityUnlocker-1.0.20.dmg)
+Приложение проверяет аккаунт локально и закрывается с текстом:
 
-DMG · macOS 14 или новее · Apple Silicon и Intel
+> Sorry, this account is ineligible to use Antigravity
+> Your current account is not eligible for Antigravity, because it is not currently available in your location. Learn more by visiting our FAQ.
 
-### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.20/GravityUnlocker-Windows.zip)
+Патч убирает именно эту локальную проверку: окно перестаёт закрываться, и вы можете войти в аккаунт.
 
-ZIP · Windows 10/11, 64-бит · распаковать и запустить, установка не нужна
+---
 
-Больше ничего скачивать не нужно. Все версии — на [странице релизов](https://github.com/Ahaztuta/Gravity-Unlocker/releases).
+## Если пишет про Gemini Code Assist
+
+После патча может появиться другое сообщение — уже от сервера:
+
+> Your current account is not eligible for Gemini Code Assist for individuals because it is not currently available in your location.
+
+Это не про патч. У вас нет подписки Pro. Патч доступ не выдаёт и выдать не может — он только снимает локальную проверку.
+
+Оплатите подписку, включите VPN и заходите на аккаунт.
 
 ---
 
@@ -35,6 +44,20 @@ ZIP · Windows 10/11, 64-бит · распаковать и запустить,
 - Выключите VPN — приложение откроется, но запросы к нейросети начнут падать.
 
 Без VPN патч бесполезен: снаружи всё выглядит рабочим, а ответов нет.
+
+---
+
+## Скачать
+
+### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.20/GravityUnlocker-1.0.20.dmg)
+
+DMG · macOS 14 или новее · Apple Silicon и Intel
+
+### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.20/GravityUnlocker-Windows.zip)
+
+ZIP · Windows 10/11, 64-бит · распаковать и запустить, установка не нужна
+
+Больше ничего скачивать не нужно. Все версии — на [странице релизов](https://github.com/Ahaztuta/Gravity-Unlocker/releases).
 
 ---
 
@@ -54,6 +77,8 @@ curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releas
 ```
 
 Если предпочитаете двойной клик — ставьте DMG выше, результат тот же.
+
+---
 
 ## Установка
 
@@ -87,29 +112,6 @@ curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releas
 4. Карточка станет зелёной: **«Патч применён»**.
 
 Вернуть всё назад — кнопка **«Вернуть оригинал»** (или `antipatch restore` / `gravity restore` в терминале).
-
----
-
-## Какое ограничение снимает патч
-
-Приложение проверяет аккаунт локально и закрывается с текстом:
-
-> Sorry, this account is ineligible to use Antigravity
-> Your current account is not eligible for Antigravity, because it is not currently available in your location. Learn more by visiting our FAQ.
-
-Патч убирает именно эту локальную проверку: окно перестаёт закрываться, и вы можете войти в аккаунт.
-
----
-
-## Если пишет про Gemini Code Assist
-
-После патча может появиться другое сообщение — уже от сервера:
-
-> Your current account is not eligible for Gemini Code Assist for individuals because it is not currently available in your location.
-
-Это не про патч. У вас нет подписки Pro. Патч доступ не выдаёт и выдать не может — он только снимает локальную проверку.
-
-Оплатите подписку, включите VPN и заходите на аккаунт.
 
 ---
 
