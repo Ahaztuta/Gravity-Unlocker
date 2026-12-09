@@ -1,4 +1,4 @@
-# Gravity Unlocker 1.0.20
+# Gravity Unlocker 1.0.21
 
 Приложение для macOS: проверяет Google Antigravity, показывает состояние и аккуратно применяет патч — с резервной копией и возвратом в один клик. Плюс консольный патчер для Antigravity CLI (`agy`) и такая же панель для Windows.
 
@@ -6,18 +6,18 @@
 
 ## Скачать
 
-### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.20/GravityUnlocker-1.0.20.dmg)
+### [⬇︎ Скачать для Mac](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.21/GravityUnlocker-1.0.21.dmg)
 
 DMG · macOS 14+ · Apple Silicon и Intel
 
-### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.20/GravityUnlocker-Windows.zip)
+### [⬇︎ Скачать для Windows](https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.21/GravityUnlocker-Windows.zip)
 
 ZIP · Windows 10/11, 64-бит · распаковать и запустить
 
 ### Или одной командой в терминале
 
 ```sh
-curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.20/antipatch \
+curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releases/download/v1.0.21/antipatch \
   && chmod +x /tmp/antipatch && /tmp/antipatch
 ```
 
@@ -28,6 +28,13 @@ curl -fsSL -o /tmp/antipatch https://github.com/Ahaztuta/Gravity-Unlocker/releas
 3. Если macOS не даёт открыть: **правой кнопкой → Открыть → Открыть**.
 
 Сборка подписана локально, поэтому предупреждение при первом запуске ожидаемо. Приложению нужно разрешение **«Управление приложениями»** — оно спросится само при нажатии «Пропатчить».
+
+## Что нового в 1.0.21
+
+- **Windows: панель больше не пишет `unknown` вместо версии.** В релизной сборке Antigravity нет распакованной папки `resources\app` — приложение лежит в `app.asar`. Теперь версия читается оттуда, поэтому вместо `unknown (unknown)` видно нормальный номер.
+- **Windows: отказ объясняется словами.** Если в файле нет строки, которую правит патч, панель говорит, что за сборка, какой у файла размер и SHA-256, и что патч к ней неприменим. Отдельно распознаётся «патч уже применён» — там другое действие: вернуть оригинал.
+- **Windows: Antigravity IDE больше не путается с Antigravity.** Это отдельный продукт на базе VS Code, патч к нему не подходит. Панель выбирает настоящий клиент, даже если IDE стоит рядом, и прямо говорит, что IDE не поддерживается.
+- Тесты Go: 55.
 
 ## Что нового в 1.0.20
 

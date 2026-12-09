@@ -149,19 +149,23 @@ function render() {
   hero.style.borderColor = applied ? "rgba(52,199,89,.35)" : available ? "rgba(10,132,255,.35)" : "rgba(255,159,10,.35)";
 
   const noProfile = assessment.state === "noProfile";
+  // The IDE is a different product: no patch exists, so no button may promise one.
+  const unsupported = diagnosis.state === "unsupportedProduct";
   // Same case as on macOS: the client is the vendor's, but the profile was
   // built from a different binary of the same version. Offer a rebuild instead
   // of a dead end.
   const originalSigned = install.signature && install.signature.status === "originalGoogle";
   const staleProfile = assessment.state === "integrityFailure" && originalSigned;
-  const canAct = diagnosis.canPatch || diagnosis.canDerive || available || noProfile || staleProfile;
+  const canAct = !unsupported && (diagnosis.canPatch || diagnosis.canDerive || available || noProfile || staleProfile);
   primary.disabled = busy || !canAct;
   restore.disabled = busy || (diagnosis.canRestore === false && !available && !applied && diagnosis.state !== undefined);
-  primary.textContent = available ? "Пропатчить"
+  primary.textContent = unsupported ? "Проверить"
+    : available ? "Пропатчить"
     : noProfile ? "Подготовить патч для этой версии"
     : staleProfile ? "Пересобрать патч под мой клиент"
     : "Проверить";
-  primary.onclick = available ? () => apply(false) : (noProfile || staleProfile) ? derive : load;
+  primary.onclick = unsupported ? load
+    : available ? () => apply(false) : (noProfile || staleProfile) ? derive : load;
   const backups = state.backups || [];
   restore.hidden = backups.length === 0;
   restore.disabled = busy;

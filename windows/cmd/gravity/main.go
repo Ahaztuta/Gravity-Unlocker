@@ -16,7 +16,7 @@ import (
 	"gravityunlocker/internal/ui"
 )
 
-const version = "1.0.0-windows.8"
+const version = "1.0.0-windows.9"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -402,7 +402,8 @@ func runSelfTest(args []string) int {
 	fmt.Println("Система:", report.OS, report.Arch)
 	fmt.Println("Установок найдено:", len(report.Installations))
 	for _, install := range report.Installations {
-		fmt.Printf("  %s  %s (%s) %s\n", install.Root, install.Version, install.Build, install.Architecture)
+		fmt.Printf("  %s  %s (%s) %s%s\n", install.Root, install.Version, install.Build,
+			install.Architecture, kindSuffix(install))
 	}
 	fmt.Println("Профилей:", report.Profiles, "отклонено:", len(report.Rejected))
 	for _, problem := range report.SortedProblems() {
@@ -442,6 +443,15 @@ func runUI(args []string) int {
 	return 0
 }
 
+// kindSuffix names the IDE in the console, because a person reading a report
+// needs to see that this is not the product the patcher works with.
+func kindSuffix(install core.Install) string {
+	if install.Kind == core.KindIDE {
+		return "  [Antigravity IDE — не поддерживается]"
+	}
+	return ""
+}
+
 func runDiagnose(args []string) int {
 	fs := flag.NewFlagSet("diagnose", flag.ExitOnError)
 	jsonOut := fs.Bool("json", false, "machine readable output")
@@ -463,7 +473,8 @@ func runDiagnose(args []string) int {
 	fmt.Println("Gravity Unlocker", version)
 	fmt.Println("Installations:", len(found))
 	for _, install := range found {
-		fmt.Printf("  %s  %s (%s) %s\n", install.Root, install.Version, install.Build, install.Architecture)
+		fmt.Printf("  %s  %s (%s) %s%s\n", install.Root, install.Version, install.Build,
+			install.Architecture, kindSuffix(install))
 	}
 	fmt.Println("Profiles:", len(profiles), "rejected:", len(rejected))
 	for _, dir := range dirs {

@@ -255,3 +255,35 @@ func TestPageGuardsEmptyBackups(t *testing.T) {
 		t.Fatal("page.html reads state.backups without an empty-list guard")
 	}
 }
+
+// Antigravity IDE is a different product: the panel must refuse it by name
+// instead of trying to patch a client that has no language server.
+func TestDeriveRefusesIDE(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "Antigravity IDE")
+	if err := os.MkdirAll(filepath.Join(root, "resources", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	header := make([]byte, 0x100)
+	header[0], header[1] = 'M', 'Z'
+	header[0x3c] = 0x40
+	copy(header[0x40:], []byte{'P', 'E', 0, 0, 0x64, 0x86})
+	if err := os.WriteFile(filepath.Join(root, "Antigravity IDE.exe"), header, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	server := New("test", []string{base}, nil, core.Store{Root: filepath.Join(base, "Backups")})
+	server.Env = fakeEnv{}
+
+	body, _ := json.Marshal(map[string]any{"root": root})
+	request := httptest.NewRequest("POST", "/api/derive", bytes.NewReader(body))
+	request.Header.Set("X-Gravity-Token", server.Token)
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, request)
+
+	if recorder.Code != 422 {
+		t.Fatalf("expected 422 for the IDE, got %d %s", recorder.Code, recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), "Antigravity IDE") {
+		t.Fatalf("the refusal should name the product: %s", recorder.Body.String())
+	}
+}

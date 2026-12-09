@@ -12,6 +12,24 @@ import (
 	"gravityunlocker/internal/profile"
 )
 
+// ErrAlreadyPatched means the replacement is already in the file: there is
+// nothing to derive, because the client carries our own change.
+var ErrAlreadyPatched = errors.New("the patched literal is already in place")
+
+// LiteralAbsentError says the file was read but does not contain the string the
+// patch replaces. That is not a failure of the tool: the build simply has no
+// such check, so there is nothing to change.
+type LiteralAbsentError struct {
+	Target  string
+	Size    int64
+	SHA256  string
+	Literal string
+}
+
+func (e *LiteralAbsentError) Error() string {
+	return fmt.Sprintf("literal %q is absent from %s", e.Literal, e.Target)
+}
+
 // DeriveOptions describes the single operation a derived profile will contain.
 type DeriveOptions struct {
 	Literal     string
@@ -47,7 +65,14 @@ func Derive(install Install, opts DeriveOptions) (Derived, error) {
 	}
 	count := patch.CountOccurrences(data, opts.Literal)
 	if count == 0 {
-		return Derived{}, fmt.Errorf("literal %q is absent from %s; this build cannot be described by that rule", opts.Literal, target)
+		// Two very different situations hide behind "nothing to replace": the
+		// client is already patched, or this build never carried the string.
+		if patch.CountOccurrences(data, opts.Replacement) > 0 {
+			return Derived{}, ErrAlreadyPatched
+		}
+		return Derived{}, &LiteralAbsentError{
+			Target: target, Size: int64(len(data)), SHA256: SHA256Bytes(data), Literal: opts.Literal,
+		}
 	}
 	if opts.Occurrences != nil && count != *opts.Occurrences {
 		return Derived{}, fmt.Errorf("literal occurs %d time(s); the rule expects %d", count, *opts.Occurrences)

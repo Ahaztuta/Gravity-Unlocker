@@ -65,6 +65,9 @@ func Apply(install Install, profiles []profile.Profile, store Store, env Env, op
 		return Report{Steps: rec.steps, Message: err.Error(), StateAfter: StateNoProfile}, err
 	}
 
+	if install.Kind == KindIDE {
+		return fail(ErrUnsupportedProduct)
+	}
 	rec.add("discover", "completed", install.Root)
 	if _, err := os.Stat(install.Executable); err != nil {
 		rec.add("identify", "failed", err.Error())

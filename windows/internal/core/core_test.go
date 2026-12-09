@@ -75,7 +75,7 @@ func makeInstall(t *testing.T) Install {
 	if err := os.WriteFile(filepath.Join(root, "Antigravity.exe"), peStub(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return inspect(root, filepath.Join(root, "Antigravity.exe"))
+	return inspect(root, filepath.Join(root, "Antigravity.exe"), KindDesktop)
 }
 
 // peStub is a minimal PE image header declaring amd64.

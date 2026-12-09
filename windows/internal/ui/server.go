@@ -171,6 +171,10 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
+	if install.Kind == core.KindIDE {
+		writeError(w, http.StatusUnprocessableEntity, core.ErrUnsupportedProduct)
+		return
+	}
 	report, err := core.Apply(install, s.Profiles, s.Store, s.Env, core.Options{
 		Confirmed: !request.DryRun, DryRun: request.DryRun})
 	if err != nil {
@@ -261,6 +265,10 @@ func (s *Server) handleDerive(w http.ResponseWriter, r *http.Request) {
 	install, err := s.install(request.Root)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if install.Kind == core.KindIDE {
+		writeError(w, http.StatusUnprocessableEntity, core.ErrUnsupportedProduct)
 		return
 	}
 	// A profile must describe the vendor's bytes. Deriving from an already

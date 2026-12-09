@@ -84,7 +84,7 @@ func TestDeriveFindsMovedTarget(t *testing.T) {
 	if err := os.Rename(stock, moved); err != nil {
 		t.Fatal(err)
 	}
-	install = inspect(install.Root, install.Executable)
+	install = inspect(install.Root, install.Executable, install.Kind)
 
 	derived, err := Derive(install, DeriveOptions{Literal: "ineligible", Replacement: "inexigible"})
 	if err != nil {

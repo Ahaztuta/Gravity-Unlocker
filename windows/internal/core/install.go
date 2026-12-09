@@ -6,8 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -17,13 +17,21 @@ import (
 )
 
 type Install struct {
-	Root         string   `json:"root"`
-	Executable   string   `json:"executable"`
-	Version      string   `json:"version"`
-	Build        string   `json:"build"`
-	Architecture string   `json:"architecture"`
-	Components   []string `json:"components"`
+	Root         string `json:"root"`
+	Executable   string `json:"executable"`
+	Version      string `json:"version"`
+	Build        string `json:"build"`
+	Architecture string `json:"architecture"`
+	// Kind separates the desktop client from Antigravity IDE, a VS Code fork
+	// that has no language server and cannot be patched by this tool.
+	Kind       string   `json:"kind"`
+	Components []string `json:"components"`
 }
+
+const (
+	KindDesktop = "desktop"
+	KindIDE     = "ide"
+)
 
 func SHA256File(path string) (string, error) {
 	f, err := os.Open(path)
@@ -96,16 +104,23 @@ func Discover(roots []string) ([]Install, error) {
 			}
 		}
 		for _, dir := range candidates {
-			exe := findAntigravityExe(dir)
+			exe, kind := findAntigravityExe(dir)
 			key := strings.ToLower(filepath.Clean(dir))
 			if exe == "" || seen[key] {
 				continue
 			}
 			seen[key] = true
-			found = append(found, inspect(dir, exe))
+			found = append(found, inspect(dir, exe, kind))
 		}
 	}
-	sort.Slice(found, func(i, j int) bool { return found[i].Root < found[j].Root })
+	// The desktop client comes first: on a machine with both products the IDE
+	// sorts earlier alphabetically and used to shadow the one that can be patched.
+	sort.Slice(found, func(i, j int) bool {
+		if found[i].Kind != found[j].Kind {
+			return found[i].Kind == KindDesktop
+		}
+		return found[i].Root < found[j].Root
+	})
 	return found, nil
 }
 
@@ -121,37 +136,57 @@ func isSwapLeftover(name string) bool {
 
 // findAntigravityExe matches the executable case-insensitively, because Windows
 // path casing is not stable between installers.
-func findAntigravityExe(dir string) string {
+func findAntigravityExe(dir string) (string, string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return ""
+		return "", ""
 	}
+	ide := ""
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
 		}
 		name := strings.ToLower(entry.Name())
-		if name == "antigravity.exe" || name == "antigravity ide.exe" {
-			return filepath.Join(dir, entry.Name())
+		switch name {
+		case "antigravity.exe":
+			return filepath.Join(dir, entry.Name()), KindDesktop
+		case "antigravity ide.exe":
+			ide = filepath.Join(dir, entry.Name())
 		}
 	}
-	return ""
+	if ide != "" {
+		return ide, KindIDE
+	}
+	return "", ""
 }
 
-func inspect(root, exe string) Install {
-	version, build := "unknown", "unknown"
-	if data, err := os.ReadFile(filepath.Join(root, "resources", "app", "package.json")); err == nil {
-		var pkg struct {
-			Version string `json:"version"`
-		}
-		if json.Unmarshal(data, &pkg) == nil && pkg.Version != "" {
-			version, build = pkg.Version, pkg.Version
-		}
-	}
+func inspect(root, exe, kind string) Install {
+	version, build := detectVersion(root)
 	install := Install{Root: root, Executable: exe, Version: version, Build: build,
-		Architecture: PEMachine(exe)}
+		Kind: kind, Architecture: PEMachine(exe)}
 	install.Components = components(root)
 	return install
+}
+
+// humanSize keeps a file size readable in a sentence.
+func humanSize(size int64) string {
+	const mb = 1 << 20
+	if size >= mb {
+		return fmt.Sprintf("%.1f МБ", float64(size)/mb)
+	}
+	if size >= 1024 {
+		return fmt.Sprintf("%.1f КБ", float64(size)/1024)
+	}
+	return fmt.Sprintf("%d Б", size)
+}
+
+// shortHash shows enough of a checksum to compare screenshots without pasting
+// sixty-four characters into a chat.
+func shortHash(hash string) string {
+	if len(hash) > 12 {
+		return hash[:12] + "…"
+	}
+	return hash
 }
 
 // components lists the executables a profile is likely to target.
@@ -177,15 +212,34 @@ func components(root string) []string {
 
 var ErrNoProfile = errors.New("no compatible profile for this build")
 
+// ErrUnsupportedProduct marks the IDE, which is a different application.
+var ErrUnsupportedProduct = errors.New("Antigravity IDE is not supported")
+
 // ErrIntegrity marks a mismatch between the files and any profile.
 var ErrIntegrity = errors.New("the installation does not match the profile")
 
 // DiscoverOne inspects a known installation directory.
-func DiscoverOne(root, exe string) Install { return inspect(root, exe) }
+func DiscoverOne(root, exe string) Install {
+	kind := KindDesktop
+	if strings.EqualFold(filepath.Base(exe), "antigravity ide.exe") {
+		kind = KindIDE
+	}
+	return inspect(root, exe, kind)
+}
 
 // Describe turns a technical failure into something a person can act on.
 func Describe(err error) string {
+	var absent *LiteralAbsentError
+	if errors.As(err, &absent) {
+		return fmt.Sprintf(
+			"В этой сборке Antigravity нет проверки, которую правит патч: Google убрал её или перенёс в другое место. Файл %s (%s, SHA-256 %s) не содержит «%s», поэтому менять нечего. Патч к этой сборке неприменим — пришлите отчёт, по нему видно, что изменилось.",
+			absent.Target, humanSize(absent.Size), shortHash(absent.SHA256), absent.Literal)
+	}
 	switch {
+	case errors.Is(err, ErrAlreadyPatched):
+		return "Патч уже применён: в файле стоит наша замена, а исходной строки нет. Нажмите «Вернуть оригинал», затем пропатчьте заново."
+	case errors.Is(err, ErrUnsupportedProduct):
+		return "Это Antigravity IDE — отдельный продукт на базе VS Code. Патч для него не предназначен: в нём нет файла, который правит эта программа. Установите Antigravity с сайта Google."
 	case errors.Is(err, ErrNoProfile):
 		return "Для этой версии Antigravity нет подходящего патча: нажмите «Подготовить патч для этой версии»."
 	case strings.Contains(err.Error(), "backup refused"):
@@ -217,10 +271,10 @@ type TargetInspection struct {
 }
 
 type Assessment struct {
-	State    string             `json:"state"`
-	Profile  string             `json:"profile,omitempty"`
-	Targets  []TargetInspection `json:"targets"`
-	Reasons  []string           `json:"reasons"`
+	State   string             `json:"state"`
+	Profile string             `json:"profile,omitempty"`
+	Targets []TargetInspection `json:"targets"`
+	Reasons []string           `json:"reasons"`
 }
 
 const (

@@ -6,14 +6,14 @@ import "fmt"
 // the person can do about it. It exists so that no state is ever presented as a
 // raw code or a dead end.
 type Diagnosis struct {
-	State         string `json:"state"`
-	Headline      string `json:"headline"`
-	Explanation   string `json:"explanation"`
-	Action        string `json:"action"`
-	CanPatch      bool   `json:"canPatch"`
-	CanRestore    bool   `json:"canRestore"`
-	CanDerive     bool   `json:"canDerive"`
-	NeedsDeveloper bool  `json:"needsDeveloper"`
+	State          string `json:"state"`
+	Headline       string `json:"headline"`
+	Explanation    string `json:"explanation"`
+	Action         string `json:"action"`
+	CanPatch       bool   `json:"canPatch"`
+	CanRestore     bool   `json:"canRestore"`
+	CanDerive      bool   `json:"canDerive"`
+	NeedsDeveloper bool   `json:"needsDeveloper"`
 }
 
 // Diagnose turns the machine state into a sentence a person can act on.
@@ -24,6 +24,14 @@ func Diagnose(install *Install, assessment Assessment, signature string, backups
 			Headline:    "Antigravity не найден",
 			Explanation: "Клиент не установлен в стандартных папках или лежит в другом месте.",
 			Action:      "Установите Antigravity с сайта Google или укажите папку с клиентом.",
+		}
+	}
+	if install.Kind == KindIDE {
+		return Diagnosis{
+			State:       "unsupportedProduct",
+			Headline:    "Это Antigravity IDE, а не Antigravity",
+			Explanation: "Antigravity IDE — отдельный продукт на базе VS Code. В нём нет файла, который правит эта программа, поэтому патч к нему неприменим.",
+			Action:      "Установите Antigravity с сайта Google. Если он уже установлен, панель выберет его сама.",
 		}
 	}
 	original := signature == "originalGoogle"
@@ -106,7 +114,11 @@ func DiagnosisReport(version string, install *Install, assessment Assessment, si
 	text += "Состояние: " + d.State + " — " + d.Headline + "\n"
 	text += "Объяснение: " + d.Explanation + "\n"
 	text += "Что делать: " + d.Action + "\n\n"
-	text += "Antigravity: " + appVersion + " (" + arch + ")\n"
+	name := "Antigravity"
+	if install != nil && install.Kind == KindIDE {
+		name = "Antigravity IDE (не поддерживается)"
+	}
+	text += name + ": " + appVersion + " (" + arch + ")\n"
 	text += "Путь: " + root + "\n"
 	text += "Подпись клиента: " + signature.Status + "\n"
 	text += "Профиль: " + assessment.Profile + "\n"
