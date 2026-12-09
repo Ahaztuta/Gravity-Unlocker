@@ -634,6 +634,8 @@ struct AntiPatch {
     }
 
     enum Version {
-        static let current = "1.0.19"
+        /// One source of truth: the bundle's version, or the compiled-in
+        /// fallback when this binary runs outside a bundle.
+        static let current = GravityVersion.current
     }
 }
