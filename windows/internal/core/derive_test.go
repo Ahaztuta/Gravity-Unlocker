@@ -71,3 +71,29 @@ func TestSelfTestReportsMissingClient(t *testing.T) {
 		t.Fatal("self test must not create directories")
 	}
 }
+
+// Google moves the server binary between builds. A layout we have never seen
+// must still produce a profile instead of "cannot read".
+func TestDeriveFindsMovedTarget(t *testing.T) {
+	install := makeInstall(t)
+	stock := filepath.Join(install.Root, "resources", "bin", "language_server.exe")
+	moved := filepath.Join(install.Root, "resources", "server", "language_server.exe")
+	if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(stock, moved); err != nil {
+		t.Fatal(err)
+	}
+	install = inspect(install.Root, install.Executable)
+
+	derived, err := Derive(install, DeriveOptions{Literal: "ineligible", Replacement: "inexigible"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := derived.Profile.Targets[0].Path; got != "resources/server/language_server.exe" {
+		t.Fatalf("derived the wrong target: %s", got)
+	}
+	if assessment := Assess(install, []profile.Profile{derived.Profile}); assessment.State != StateAvailable {
+		t.Fatalf("derived profile does not match the moved layout: %s", assessment.State)
+	}
+}

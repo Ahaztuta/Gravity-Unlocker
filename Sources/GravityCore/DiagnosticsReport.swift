@@ -46,6 +46,9 @@ public enum UserFacingError {
         if lower.contains("another operation") {
             return "С этим Antigravity уже работает другая операция. Дождитесь её завершения."
         }
+        if lower.contains("started again while") {
+            return "Antigravity запустился заново во время подготовки копии. Закройте его и повторите восстановление."
+        }
         if lower.contains("still running") {
             return "Antigravity не закрылся. Сохраните работу, закройте его вручную и повторите."
         }

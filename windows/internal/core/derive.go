@@ -14,10 +14,10 @@ import (
 
 // DeriveOptions describes the single operation a derived profile will contain.
 type DeriveOptions struct {
-	Literal      string
-	Replacement  string
-	TargetPath   string
-	Occurrences  *int
+	Literal     string
+	Replacement string
+	TargetPath  string
+	Occurrences *int
 }
 
 type Derived struct {
@@ -38,12 +38,12 @@ func Derive(install Install, opts DeriveOptions) (Derived, error) {
 	}
 	target := opts.TargetPath
 	if target == "" {
-		target = "resources/bin/language_server.exe"
+		target = defaultTarget(install)
 	}
 	path := filepath.Join(install.Root, filepath.FromSlash(target))
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return Derived{}, fmt.Errorf("cannot read %s: %w", target, err)
+		return Derived{}, fmt.Errorf("cannot read %s inside %s: %w", target, install.Root, err)
 	}
 	count := patch.CountOccurrences(data, opts.Literal)
 	if count == 0 {
@@ -61,13 +61,13 @@ func Derive(install Install, opts DeriveOptions) (Derived, error) {
 	}
 	id := deriveID(install)
 	p := profile.Profile{
-		SchemaVersion:   profile.SchemaVersion,
-		ID:              id,
-		DisplayName:     fmt.Sprintf("%s %s %s (derived)", installName(install), install.Version, install.Architecture),
-		AppType:         "desktop",
-		ClientVersion:   install.Version,
-		ClientBuild:     install.Build,
-		Architectures:   []string{install.Architecture},
+		SchemaVersion:     profile.SchemaVersion,
+		ID:                id,
+		DisplayName:       fmt.Sprintf("%s %s %s (derived)", installName(install), install.Version, install.Architecture),
+		AppType:           "desktop",
+		ClientVersion:     install.Version,
+		ClientBuild:       install.Build,
+		Architectures:     []string{install.Architecture},
 		AllowedOperations: []string{"replaceEqualLength"},
 		Conditions: profile.Conditions{
 			Notes: "Derived from this installation on demand; not verified by the project.",
@@ -98,6 +98,30 @@ func Derive(install Install, opts DeriveOptions) (Derived, error) {
 }
 
 func installName(install Install) string { return "Antigravity" }
+
+// DefaultTargetPath is where the patched string lives in a stock installation.
+const DefaultTargetPath = "resources/bin/language_server.exe"
+
+// defaultTarget prefers the stock location but accepts a moved one. Google has
+// changed the layout between builds, and a person on a build we have never seen
+// should still be able to build a profile instead of reading "cannot read".
+func defaultTarget(install Install) string {
+	stock := filepath.Join(install.Root, filepath.FromSlash(DefaultTargetPath))
+	if info, err := os.Stat(stock); err == nil && !info.IsDir() {
+		return DefaultTargetPath
+	}
+	for _, component := range install.Components {
+		if strings.EqualFold(filepath.Base(component), "language_server.exe") {
+			return component
+		}
+	}
+	for _, component := range install.Components {
+		if strings.Contains(strings.ToLower(filepath.Base(component)), "language_server") {
+			return component
+		}
+	}
+	return DefaultTargetPath
+}
 
 // deriveID mirrors the macOS naming: kind, version, build, architecture.
 func deriveID(install Install) string {

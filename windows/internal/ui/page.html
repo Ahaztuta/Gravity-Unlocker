@@ -100,6 +100,9 @@ const TOKEN = "{{TOKEN}}";
 const $ = (id) => document.getElementById(id);
 let state = null;
 let busy = false;
+// The last failure, kept across reloads so the panel can still explain it after
+// the state refresh redraws everything.
+let lastError = "";
 
 function text(el, value) { if (el) el.textContent = value; }
 
@@ -136,7 +139,7 @@ function render() {
   text($("hero-action"), diagnosis.action || "");
   const originalSignedNow = install.signature && install.signature.status === "originalGoogle";
   const staleNow = assessment.state === "integrityFailure" && originalSignedNow;
-  text(sub, diagnosis.explanation || (applied ? "Патч активен. Просто откройте Antigravity."
+  text(sub, lastError || diagnosis.explanation || (applied ? "Патч активен. Просто откройте Antigravity."
         : available ? "Клиент оригинальный, патч готов к применению."
         : noProfileHint ? "Соберём патч под вашу сборку. Antigravity не изменится."
         : staleNow ? "Клиент оригинальный, но профиль описывает другую сборку этой версии. Пересоберите патч."
@@ -159,7 +162,8 @@ function render() {
     : staleProfile ? "Пересобрать патч под мой клиент"
     : "Проверить";
   primary.onclick = available ? () => apply(false) : (noProfile || staleProfile) ? derive : load;
-  restore.hidden = state.backups.length === 0;
+  const backups = state.backups || [];
+  restore.hidden = backups.length === 0;
   restore.disabled = busy;
 
   list.hidden = false;
@@ -171,7 +175,7 @@ function render() {
   text($("files"), done + " / " + targets.length);
   text($("profile"), assessment.profile || "—");
   text($("state"), assessment.state);
-  text($("backups"), String(state.backups.length));
+  text($("backups"), String(backups.length));
 }
 
 function signatureLabel(status) {
@@ -199,10 +203,7 @@ async function apply(dryRun) {
   });
   const payload = await response.json();
   $("log").textContent = JSON.stringify(payload, null, 2);
-  if (payload.error) {
-    text($("hero-sub"), payload.error);
-    hero.style.borderColor = "rgba(255,59,48,.45)";
-  }
+  lastError = payload.error || "";
   await load();
 }
 
@@ -221,10 +222,7 @@ async function derive() {
   });
   const payload = await response.json();
   $("log").textContent = JSON.stringify(payload, null, 2);
-  if (payload.error) {
-    text($("hero-sub"), payload.error);
-    hero.style.borderColor = "rgba(255,59,48,.45)";
-  }
+  lastError = payload.error || "";
   await load();
 }
 
@@ -243,11 +241,8 @@ async function restore() {
   });
   const payload = await response.json();
   $("log").textContent = JSON.stringify(payload, null, 2);
-  if (payload.error) {
-    // Say it in the panel itself: a JSON blob in the log is not an explanation.
-    text($("hero-sub"), payload.error);
-    hero.style.borderColor = "rgba(255,59,48,.45)";
-  }
+  // Say it in the panel itself: a JSON blob in the log is not an explanation.
+  lastError = payload.error || "";
   await load();
 }
 
@@ -263,7 +258,7 @@ async function copyReport() {
   }
 }
 
-$("refresh").onclick = load;
+$("refresh").onclick = () => { lastError = ""; load(); };
 $("copy-report").onclick = copyReport;
 $("restore").onclick = restore;
 load().catch(err => text($("hero-sub"), String(err)));

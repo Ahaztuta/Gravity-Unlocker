@@ -16,7 +16,7 @@ import (
 	"gravityunlocker/internal/ui"
 )
 
-const version = "1.0.0-windows.7"
+const version = "1.0.0-windows.8"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -345,7 +345,7 @@ func runProfile(args []string) int {
 	app := fs.String("app", "", "installation path")
 	literal := fs.String("literal", "ineligible", "literal to replace")
 	replacement := fs.String("replacement", "inexigible", "replacement of the same length")
-	target := fs.String("path", "resources/bin/language_server.exe", "target inside the installation")
+	target := fs.String("path", "", "target inside the installation (default: detected)")
 	out := fs.String("out", "", "catalogue directory")
 	occurrences := fs.Int("occurrences", 0, "expected occurrence count")
 	_ = fs.Parse(args[1:])

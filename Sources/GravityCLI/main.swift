@@ -254,7 +254,11 @@ struct GravityCLI {
                 throw CLIExit(code: .usage,
                               message: "Save your work, quit Antigravity, then pass --yes to confirm restoration.")
             }
-            let result = try store.restore(identifier, to: try installation(explicit), confirmed: true)
+            let app = try installation(explicit)
+            if !ProcessManager.processes(for: app).isEmpty {
+                try await ProcessManager.terminate(app)
+            }
+            let result = try store.restore(identifier, to: app, confirmed: true)
             try output(result)
             return .ok
         case "client-report":

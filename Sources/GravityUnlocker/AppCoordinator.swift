@@ -499,6 +499,12 @@ final class AppCoordinator {
         guard let app = selected else { return }
         let store = self.store
         await perform("restore") {
+            // A client that starts again while the copy is being prepared makes
+            // the installation look "changed during staging". Close it here and
+            // wait, rather than telling the user to do what we can do ourselves.
+            if !ProcessManager.processes(for: app).isEmpty {
+                try await ProcessManager.terminate(app)
+            }
             let result = try await Task.detached { try store.restore(id, to: app, confirmed: true) }.value
             notice = result.previousBundle.map {
                 t("Previous bundle:", "Предыдущий пакет:") + " " + $0.path

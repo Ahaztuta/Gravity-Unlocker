@@ -16,8 +16,8 @@ import (
 
 type fakeEnv struct{ signature string }
 
-func (fakeEnv) QuitApp(core.Install) error      { return nil }
-func (fakeEnv) LaunchApp(core.Install) error    { return nil }
+func (fakeEnv) QuitApp(core.Install) error        { return nil }
+func (fakeEnv) LaunchApp(core.Install) error      { return nil }
 func (fakeEnv) Lock(core.Install) (func(), error) { return func() {}, nil }
 func (f fakeEnv) VerifySignature(string) (core.Signature, error) {
 	// The fixture stands in for a pristine client; the derive guard and the
@@ -221,5 +221,37 @@ func TestReportRequiresToken(t *testing.T) {
 	server.Handler().ServeHTTP(recorder, httptest.NewRequest("POST", "/api/report", nil))
 	if recorder.Code == 200 {
 		t.Fatal("report must not be readable without the token")
+	}
+}
+
+// A fresh machine has no backups directory. The page reads .length on this
+// value, so null here used to stop the panel mid-render with
+// "Cannot read properties of null (reading 'length')".
+func TestStateNeverSendsNullBackups(t *testing.T) {
+	server, _ := setup(t)
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/api/state", nil))
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(recorder.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if string(raw["backups"]) == "null" {
+		t.Fatalf("backups must be a list, got null: %s", recorder.Body.String())
+	}
+	var backups []core.Manifest
+	if err := json.Unmarshal(raw["backups"], &backups); err != nil {
+		t.Fatalf("backups is not a list: %v", err)
+	}
+	if len(backups) != 0 {
+		t.Fatalf("expected no backups on a fresh machine, got %d", len(backups))
+	}
+}
+
+// The panel must not dereference a list the server may not send. This is the
+// exact shape that produced "Cannot read properties of null (reading 'length')"
+// and left the person with a headline and a raw exception instead of advice.
+func TestPageGuardsEmptyBackups(t *testing.T) {
+	if !strings.Contains(pageHTML, "state.backups || []") {
+		t.Fatal("page.html reads state.backups without an empty-list guard")
 	}
 }

@@ -102,7 +102,9 @@ check "$([ "$before_state" = "ProfileAvailable" ] || [ "$before_state" = "Origin
 "$CLI" apply --app "$app" --profiles "$profiles" --yes --no-relaunch >/dev/null 2>&1
 check "$([ "$(state_of "$app" "$profiles")" = "Modified" ] && echo 1 || echo 0)" "после патча состояние Modified"
 check "$([ "$(entitlement_count "$app")" -ge 1 ] && echo 1 || echo 0)" "entitlements сохранились ($(entitlement_count "$app") ключей)"
-check "$([ "$(has_runtime "$app")" = "1" ] && echo 1 || echo 0)" "флаг hardened runtime сохранён"
+# 1.0.15: hardened runtime must NOT be copied onto an ad-hoc signature — with it
+# Electron aborts in task_name_for_pid and the patched app never starts.
+check "$([ "$(has_runtime "$app")" = "0" ] && echo 1 || echo 0)" "на ad-hoc подписи нет флага hardened runtime"
 check "$([ "$(entitlement_count "$app/Contents/Resources/bin/language_server")" -ge 1 ] && echo 1 || echo 0)" "у language_server тоже есть entitlements"
 
 rm -rf "$app"

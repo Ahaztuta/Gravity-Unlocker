@@ -118,7 +118,7 @@ public struct BackupManager: Sendable {
             try BundleOperations.copy(payload(in: root.appending(path: id)), to: staged)
             try check(staged, against: manifest, requireGoogleSignature: requireGoogleSignature)
             guard try FileIntegrity.inventory(app.url) == existing, ProcessManager.processes(for: app).isEmpty else {
-                throw GravityError.message("The selected installation changed or started during staging.")
+                throw GravityError.message("Antigravity started again while the original was being prepared. Close it and repeat the restore.")
             }
             try BundleOperations.swap(app.url, staged)
             preserve = true

@@ -634,6 +634,6 @@ struct AntiPatch {
     }
 
     enum Version {
-        static let current = "1.0.18"
+        static let current = "1.0.19"
     }
 }

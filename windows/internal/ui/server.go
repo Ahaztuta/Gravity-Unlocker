@@ -41,10 +41,10 @@ type Server struct {
 }
 
 type installationView struct {
-	Install    core.Install      `json:"installation"`
-	Assessment core.Assessment   `json:"assessment"`
-	Signature  core.Signature    `json:"signature"`
-	Diagnosis  core.Diagnosis    `json:"diagnosis"`
+	Install    core.Install    `json:"installation"`
+	Assessment core.Assessment `json:"assessment"`
+	Signature  core.Signature  `json:"signature"`
+	Diagnosis  core.Diagnosis  `json:"diagnosis"`
 }
 
 type stateView struct {
@@ -136,9 +136,11 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 func (s *Server) backups() []core.Manifest {
 	entries, err := os.ReadDir(s.Store.Root)
 	if err != nil {
-		return nil
+		// An empty list, never null: the page reads .length on this value and a
+		// null there stops the whole panel from rendering.
+		return []core.Manifest{}
 	}
-	var out []core.Manifest
+	out := []core.Manifest{}
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
