@@ -66,6 +66,7 @@ struct GravityCLI {
                               [--profiles DIR] [--backups DIR] [--no-relaunch]
           gravity verify      (BACKUP_ID | --app PATH) [--backups DIR] [--profiles DIR] [--json]
           gravity watch       [--app PATH] [--auto-apply] [--json]
+          gravity client-report [--app PATH] [--json]
           gravity diagnose    [--json] [--external-ip] [--require-available]
           gravity backup      [--app PATH] [--backups DIR]
           gravity restore ID  [--app PATH] [--backups DIR] --yes
@@ -90,6 +91,7 @@ struct GravityCLI {
 
     private static let valueOptions: [String: Set<String>] = [
         "version": [],
+        "client-report": ["--app", "--profiles", "--backups"],
         "preflight": ["--app", "--backups", "--profiles"],
         "selftest": [],
         "scan": ["--app"],
@@ -255,6 +257,19 @@ struct GravityCLI {
             let result = try store.restore(identifier, to: try installation(explicit), confirmed: true)
             try output(result)
             return .ok
+        case "client-report":
+            let app = try? installation(explicit)
+            let report = ClientReportBuilder.make(app: app, catalog: catalog, store: store,
+                                                  appVersion: GravityVersion.current)
+            if parsed.flags.contains("--json") {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+                encoder.dateEncodingStrategy = .iso8601
+                print(String(decoding: try encoder.encode(report), as: UTF8.self))
+            } else {
+                print(report.text())
+            }
+            return app == nil ? .notFound : .ok
         case "logs":
             let records = AuditLog().records()
             if parsed.flags.contains("--json") {
